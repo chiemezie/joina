@@ -1,0 +1,50 @@
+# Live release: push a tag like v0.1.0. Same steps as the test deploy, against
+# the live Supabase project and the live site. Add required reviewers to the
+# "live" environment in GitHub if you want a second click before it runs.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+env:
+  FLUTTER_VERSION: 3.50.3
+
+jobs:
+  deploy-live:
+    runs-on: ubuntu-latest
+    environment: live
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      PAGES_PROJECT: joina
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Apply migrations to the live database
+        run: |
+          supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --password "$SUPABASE_DB_PASSWORD"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build the web app
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build web --release \
+            --dart-define=JOINA_ENV=live \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+      - name: Deploy to the live site
+        run: |
+          npx --yes wrangler@4 pages project create "$PAGES_PROJECT" --production-branch=main || true
+          npx --yes wrangler@4 pages deploy app/build/web --project-name="$PAGES_PROJECT" --branch=main

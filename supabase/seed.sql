@@ -1,0 +1,1 @@
+-- Local-only sample data goes here. Airports and areas are in migrations.

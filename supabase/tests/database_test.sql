@@ -1,0 +1,307 @@
+-- Joina database tests. Runs inside one transaction and rolls back.
+-- Covers every row of the tracker's Visibility Tests sheet (T060) plus the
+-- never-cut rules: verification gating, 18+, seat limit, state rule, suspension.
+-- Run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/database_test.sql
+begin;
+
+create function pg_temp.as_user(uid uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(uid::text, ''), true);
+  perform set_config('request.jwt.claim.role', case when uid is null then 'anon' else 'authenticated' end, true);
+end $$;
+
+create function pg_temp.check(ok boolean, label text) returns void language plpgsql as $$
+begin
+  if ok is not true then
+    raise exception 'FAILED: %', label;
+  end if;
+  raise notice 'pass: %', label;
+end $$;
+
+-- Creates a user and walks them through the status flow to the given status.
+create function pg_temp.make_user(p_name text, p_gender public.gender, p_age int, p_to public.account_status)
+returns uuid language plpgsql as $$
+declare
+  uid uuid := gen_random_uuid();
+  steps public.account_status[] := array['email_verified','phone_verified','pending_review','photo_approved','nin_submitted','verified']::public.account_status[];
+  s public.account_status;
+begin
+  insert into auth.users (id, email, phone, raw_user_meta_data)
+  values (uid, lower(replace(p_name, ' ', '.')) || '@test.joina', '+2348000000000', jsonb_build_object('full_name', p_name));
+  update public.profiles
+     set date_of_birth = (current_date - make_interval(years => p_age) - interval '10 days')::date,
+         gender = p_gender
+   where id = uid;
+  foreach s in array steps loop
+    exit when (select status from public.profiles where id = uid) = p_to;
+    update public.profiles set status = s where id = uid;
+  end loop;
+  return uid;
+end $$;
+
+create temp table t (k text primary key, v uuid);
+create temp table j (k text primary key, v uuid);
+create temp table r (k text primary key, v uuid);
+grant all on t, j, r to authenticated;
+
+insert into t values
+  ('poster',     pg_temp.make_user('Ada Okafor', 'female', 34, 'verified')),
+  ('man',        pg_temp.make_user('Tunde Bello', 'male', 30, 'verified')),
+  ('woman',      pg_temp.make_user('Ngozi Eze', 'female', 30, 'verified')),
+  ('woman52',    pg_temp.make_user('Halima Musa', 'female', 52, 'verified')),
+  ('unverified', pg_temp.make_user('Kemi Ade', 'female', 28, 'phone_verified')),
+  ('blocked',    pg_temp.make_user('Sani Garba', 'male', 40, 'verified')),
+  ('poster_man', pg_temp.make_user('Emeka Obi', 'male', 45, 'verified'));
+
+insert into public.user_blocks values ((select v from t where k = 'poster'), (select v from t where k = 'blocked'));
+
+-- Journeys posted by the poster (as the poster, through the API rules)
+select pg_temp.as_user((select v from t where k = 'poster'));
+set local role authenticated;
+
+with x as (insert into public.journeys (direction, airport_id, area_id, departs_at, seats_total, who_may_join)
+  values ('to_airport', (select id from public.airports where code = 'ABV'), (select id from public.areas where name = 'Gwarinpa'),
+          now() + interval '2 days', 3, 'anyone') returning id)
+insert into j select 'open', id from x;
+with x as (insert into public.journeys (direction, airport_id, area_id, departs_at, seats_total, who_may_join)
+  values ('to_airport', (select id from public.airports where code = 'ABV'), (select id from public.areas where name = 'Kubwa'),
+          now() + interval '2 days', 3, 'women_only') returning id)
+insert into j select 'women', id from x;
+with x as (insert into public.journeys (direction, airport_id, area_id, departs_at, seats_total, min_age, max_age)
+  values ('to_airport', (select id from public.airports where code = 'ABV'), (select id from public.areas where name = 'Life Camp'),
+          now() + interval '2 days', 3, 25, 45) returning id)
+insert into j select 'age', id from x;
+with x as (insert into public.journeys (direction, airport_id, area_id, departs_at, seats_total)
+  values ('to_airport', (select id from public.airports where code = 'ABV'), (select id from public.areas where name = 'Dawaki'),
+          now() + interval '2 days', 1) returning id)
+insert into j select 'full', id from x;
+reset role;
+
+select pg_temp.as_user((select v from t where k = 'poster_man'));
+set local role authenticated;
+with x as (insert into public.journeys (direction, airport_id, area_id, departs_at, seats_total, who_may_join)
+  values ('to_airport', (select id from public.airports where code = 'ABV'), (select id from public.areas where name = 'Gwarinpa'),
+          now() + interval '2 days', 2, 'men_only') returning id)
+insert into j select 'men', id from x;
+reset role;
+
+-- Fill the 'full' journey: the woman requests, the poster accepts.
+select pg_temp.as_user((select v from t where k = 'woman'));
+set local role authenticated;
+insert into r values ('full_req', public.request_to_join((select v from j where k = 'full'), 1::smallint, 'Hi'));
+reset role;
+select pg_temp.as_user((select v from t where k = 'poster'));
+set local role authenticated;
+select public.respond_to_request((select v from r where k = 'full_req'), true);
+reset role;
+
+-- Helper: does this viewer see this journey in search, and by direct link?
+create function pg_temp.sees(viewer text, journey text) returns boolean language plpgsql as $$
+declare
+  in_search boolean;
+  by_link boolean;
+begin
+  perform pg_temp.as_user((select v from t where k = viewer));
+  set local role authenticated;
+  select exists (select 1 from public.search_journeys('to_airport', (select id from public.airports where code = 'ABV'))
+                 where id = (select v from j where k = journey)) into in_search;
+  select exists (select 1 from public.get_journey((select v from j where k = journey))) into by_link;
+  reset role;
+  if in_search <> by_link and journey <> 'full' then
+    raise exception 'search and direct link disagree for % / %', viewer, journey;
+  end if;
+  return in_search;
+end $$;
+
+-- Visibility Tests sheet
+select pg_temp.check(pg_temp.sees('unverified', 'open'), 'row 1: unverified user can browse an open trip');
+select pg_temp.check(not pg_temp.sees('unverified', 'women'), 'row 2: unverified user cannot see a women-only trip');
+select pg_temp.check(not pg_temp.sees('man', 'women'), 'row 3: verified man cannot see a women-only trip, in search or by link');
+select pg_temp.check(pg_temp.sees('woman', 'women'), 'row 4: verified woman sees a women-only trip');
+select pg_temp.check(not pg_temp.sees('woman52', 'age'), 'row 5: woman aged 52 cannot see an age 25-45 trip');
+select pg_temp.check(pg_temp.sees('woman', 'age'), 'row 5 check: woman aged 30 sees the age 25-45 trip');
+select pg_temp.check(pg_temp.sees('man', 'men'), 'row 6: verified man sees a men-only trip');
+select pg_temp.check(not pg_temp.sees('woman', 'men'), 'row 7: verified woman cannot see a men-only trip');
+select pg_temp.check(not pg_temp.sees('blocked', 'open'), 'row 8: user blocked by the poster cannot see the trip');
+
+select pg_temp.as_user((select v from t where k = 'poster'));
+set local role authenticated;
+select pg_temp.check((select count(*) from public.journeys) = 4, 'row 9: poster sees all 4 of their own journeys');
+select pg_temp.check(exists (select 1 from public.get_journey((select v from j where k = 'women'))), 'row 9: poster opens own restricted trip by link');
+reset role;
+
+-- Row 10: area outside the airport's state
+select pg_temp.as_user((select v from t where k = 'poster'));
+set local role authenticated;
+do $$
+begin
+  insert into public.journeys (direction, airport_id, area_id, departs_at, seats_total)
+  values ('to_airport', (select id from public.airports where code = 'ABV'), (select id from public.areas where name = 'Lekki'),
+          now() + interval '2 days', 2);
+  raise exception 'FAILED: row 10: Abuja airport with Lekki was accepted';
+exception when others then
+  if sqlerrm not like '%area_not_in_airport_state%' then raise; end if;
+  raise notice 'pass: row 10: Abuja airport with a Lekki area is refused';
+end $$;
+reset role;
+
+-- Row 11: under-18 sign-up is blocked and nothing is kept
+insert into t values ('teen', pg_temp.make_user('Young Person', 'male', 30, 'phone_verified'));
+select pg_temp.as_user((select v from t where k = 'teen'));
+set local role authenticated;
+select pg_temp.check(public.set_birth_and_gender((current_date - interval '17 years')::date, 'male') = 'under_18', 'row 11: 17-year-old is told under_18');
+reset role;
+select pg_temp.check(not exists (select 1 from auth.users where id = (select v from t where k = 'teen')), 'row 11: the account is deleted');
+select pg_temp.check(not exists (select 1 from public.profiles where id = (select v from t where k = 'teen')), 'row 11: no profile is kept');
+
+-- Row 12: no seats left
+select pg_temp.check(not pg_temp.sees('man', 'full'), 'row 12: trip with no seats left is hidden from search');
+select pg_temp.check(pg_temp.sees('woman', 'full') or exists (
+  select 1 from public.get_journey((select v from j where k = 'full'))), 'row 12 check: the accepted passenger still reaches the trip');
+
+-- Never-cut rules -----------------------------------------------------------
+
+-- Unverified users cannot request or post (D1)
+select pg_temp.as_user((select v from t where k = 'unverified'));
+set local role authenticated;
+do $$
+begin
+  perform public.request_to_join((select v from j where k = 'open'), 1::smallint, null);
+  raise exception 'FAILED: unverified user could request';
+exception when others then
+  if sqlerrm not like '%only_verified_users_can_request%' then raise; end if;
+  raise notice 'pass: unverified user cannot request';
+end $$;
+do $$
+begin
+  insert into public.journeys (direction, airport_id, area_id, departs_at, seats_total)
+  values ('to_airport', (select id from public.airports where code = 'ABV'), (select id from public.areas where name = 'Jabi'),
+          now() + interval '2 days', 2);
+  raise exception 'FAILED: unverified user could post';
+exception when others then
+  if sqlerrm not like '%only_verified_users_can_post%' then raise; end if;
+  raise notice 'pass: unverified user cannot post';
+end $$;
+-- D1: unverified viewers only see initials
+select pg_temp.check((select poster_name from public.get_journey((select v from j where k = 'open'))) = 'A.O.', 'D1: unverified user sees initials only');
+reset role;
+
+-- Seat limit: 2 seats left on 'men'; two requests of 2 seats; second accept must fail
+insert into t values ('man2', pg_temp.make_user('Yusuf Ali', 'male', 33, 'verified'));
+select pg_temp.as_user((select v from t where k = 'man'));
+set local role authenticated;
+insert into r values ('men_a', public.request_to_join((select v from j where k = 'men'), 2::smallint, null));
+reset role;
+select pg_temp.as_user((select v from t where k = 'man2'));
+set local role authenticated;
+insert into r values ('men_b', public.request_to_join((select v from j where k = 'men'), 2::smallint, null));
+reset role;
+select pg_temp.as_user((select v from t where k = 'poster_man'));
+set local role authenticated;
+select public.respond_to_request((select v from r where k = 'men_a'), true);
+do $$
+begin
+  perform public.respond_to_request((select v from r where k = 'men_b'), true);
+  raise exception 'FAILED: seats overbooked';
+exception when others then
+  if sqlerrm not like '%not_enough_seats%' then raise; end if;
+  raise notice 'pass: second accept cannot exceed the seats';
+end $$;
+reset role;
+
+-- Contact only after acceptance (T069)
+select pg_temp.as_user((select v from t where k = 'man2'));
+set local role authenticated;
+select pg_temp.check(not exists (select 1 from public.get_contact((select v from r where k = 'men_b'))), 'contact hidden before acceptance');
+reset role;
+select pg_temp.as_user((select v from t where k = 'man'));
+set local role authenticated;
+select pg_temp.check(exists (select 1 from public.get_contact((select v from r where k = 'men_a'))), 'contact shown after acceptance');
+-- Cancellation releases seats (T068)
+select public.cancel_request((select v from r where k = 'men_a'));
+reset role;
+select pg_temp.check((select seats_taken from public.journeys where id = (select v from j where k = 'men')) = 0, 'cancelling an accepted request releases the seats');
+
+-- Status only moves in the allowed order (T021)
+do $$
+begin
+  update public.profiles set status = 'verified' where id = (select v from t where k = 'unverified');
+  raise exception 'FAILED: status jumped to verified';
+exception when others then
+  if sqlerrm not like '%status_move_not_allowed%' then raise; end if;
+  raise notice 'pass: status cannot skip steps';
+end $$;
+
+-- Identity locked after verification (T036)
+do $$
+begin
+  update public.profiles set gender = 'male' where id = (select v from t where k = 'woman');
+  raise exception 'FAILED: gender changed after verification';
+exception when others then
+  if sqlerrm not like '%identity_locked%' then raise; end if;
+  raise notice 'pass: gender locked after verification';
+end $$;
+
+-- Users cannot write their own status directly
+select pg_temp.as_user((select v from t where k = 'unverified'));
+set local role authenticated;
+do $$
+begin
+  update public.profiles set status = 'pending_review' where id = auth.uid();
+  raise exception 'FAILED: user updated own status';
+exception when insufficient_privilege then
+  raise notice 'pass: users cannot update their profile row directly';
+end $$;
+reset role;
+
+-- Suspended users disappear and cannot sign in (T039)
+insert into public.admins values ((select v from t where k = 'poster'));
+select pg_temp.as_user((select v from t where k = 'poster'));
+set local role authenticated;
+select public.admin_suspend((select v from t where k = 'poster_man'), 'test');
+reset role;
+select pg_temp.check(not pg_temp.sees('man', 'men'), 'suspended poster''s trips disappear');
+select pg_temp.check((select banned_until from auth.users where id = (select v from t where k = 'poster_man')) = 'infinity', 'suspended user is banned from signing in');
+select pg_temp.check((select count(*) from public.audit_log where action = 'suspended') = 1, 'suspension is in the audit log');
+
+
+-- Report reaches the admin area (T072)
+select pg_temp.as_user((select v from t where k = 'man'));
+set local role authenticated;
+select public.report_user((select v from t where k = 'blocked'), 'Rude in messages');
+select pg_temp.check((select count(*) from public.reports) = 0, 'a normal user cannot read reports');
+reset role;
+select pg_temp.as_user((select v from t where k = 'poster'));
+set local role authenticated;
+select pg_temp.check((select count(*) from public.reports) = 1, 'report reaches the admin area');
+select pg_temp.check(exists (select 1 from public.notifications where kind = 'report_received'), 'admin is notified of the report');
+reset role;
+
+-- Permissions: the app cannot record its own NIN result, and admin tools refuse non-admins
+select pg_temp.as_user((select v from t where k = 'unverified'));
+set local role authenticated;
+do $$
+begin
+  perform public.record_nin_result(auth.uid(), 'test', 'ref', 'hash', now(), 'Kemi Ade', '1998-01-01', 'female');
+  raise exception 'FAILED: a user could record a NIN result';
+exception when insufficient_privilege then
+  raise notice 'pass: users cannot record NIN results';
+end $$;
+do $$
+begin
+  perform public.admin_suspend((select v from t where k = 'man'), 'x');
+  raise exception 'FAILED: non-admin could suspend';
+exception when others then
+  if sqlerrm not like '%admins_only%' then raise; end if;
+  raise notice 'pass: non-admins cannot use admin tools';
+end $$;
+do $$
+begin
+  perform private.notify(auth.uid(), 'x', null, null);
+  raise exception 'FAILED: user could call a private helper';
+exception when insufficient_privilege then
+  raise notice 'pass: private helpers are closed to users';
+end $$;
+reset role;
+
+rollback;
