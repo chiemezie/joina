@@ -78,7 +78,9 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   Widget build(BuildContext context) {
     return AuthPage(
       title: 'Confirm your email',
-      subtitle: 'We sent a 6-digit code to ${widget.email}. It can take a minute, and may land in spam.',
+      // Until Joina has its own email sender (T010), Supabase's built-in email has a link, not a code.
+      subtitle: 'We sent an email to ${widget.email}. Enter the 6-digit code from it, or tap the link in it '
+          'and then log in. It can take a minute, and may land in spam.',
       children: [
         Form(
           key: _form,
@@ -111,7 +113,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
         ),
         TextButton(
           onPressed: () => context.go('/login'),
-          child: const Text('Back to log in'),
+          child: const Text('I tapped the link. Log in'),
         ),
       ],
     );

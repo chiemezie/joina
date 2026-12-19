@@ -171,7 +171,8 @@
 
     // Store vector embeddings in S3 for large and durable datasets
     "vector": {
-      "enabled": true,
+      // Off: vector buckets are a paid-plan feature, and Joina doesn't use them.
+      "enabled": false,
       "max_buckets": 10,
       "max_indexes": 5,
 
@@ -282,17 +283,19 @@
       //   "sender_name": "Admin"
       // },
 
-      // Joina sends 6-digit codes, not links, so the same flow works on web, Android and iPhone (T015, T014).
-      "template": {
-        "confirmation": {
-          "subject": "Your Joina code",
-          "content_path": "./supabase/templates/confirmation.html"
-        },
-        "recovery": {
-          "subject": "Reset your Joina password",
-          "content_path": "./supabase/templates/recovery.html"
-        }
-      },
+      // Code emails (supabase/templates/) can only be switched on once Joina has its own email sender
+      // (T010): Supabase's free plan refuses template changes on its built-in sender. Until then the
+      // built-in email carries a confirmation link instead of a code; the app handles both.
+      // "template": {
+      //   "confirmation": {
+      //     "subject": "Your Joina code",
+      //     "content_path": "./supabase/templates/confirmation.html"
+      //   },
+      //   "recovery": {
+      //     "subject": "Reset your Joina password",
+      //     "content_path": "./supabase/templates/recovery.html"
+      //   }
+      // },
 
       // Uncomment to customize notification email template
       // "notification": {

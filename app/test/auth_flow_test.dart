@@ -72,7 +72,7 @@ void main() {
   testWidgets('T015: an unconfirmed email cannot log in and is sent to the code screen', (tester) async {
     final repo = await _start(tester);
     await _signUp(tester);
-    await tester.tap(find.text('Back to log in'));
+    await tester.tap(find.text('I tapped the link. Log in'));
     await tester.pumpAndSettle();
 
     await _type(tester, 'email', 'ada@example.com');

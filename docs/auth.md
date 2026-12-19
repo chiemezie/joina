@@ -20,7 +20,13 @@ Codes are used instead of email links so the same flow works on the web, Android
 
 ## Limits until T010
 
-Supabase's built-in email sender only delivers to members of the Supabase organisation and sends very few emails an hour. Until transactional email is set up on the Joina domain (T010, which needs the domain from T009), only addresses on the Supabase team will receive codes.
+Supabase's built-in email sender, used until Joina has its own (T010, which needs the domain from T009):
+
+- only delivers to members of the Supabase organisation, and only a few emails an hour;
+- can't have its emails changed on the free plan, so the confirmation email carries Supabase's standard link instead of a code. Tapping the link confirms the email; the person then logs in. The code screen also says this.
+- password reset needs the code email, so it works only once T010 is done.
+
+When T010 is done: add the SMTP settings, uncomment the `template` block in `supabase/config.jsonc`, and the pipeline switches both emails to codes.
 
 ## Tests
 
