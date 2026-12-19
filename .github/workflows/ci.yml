@@ -70,11 +70,11 @@ jobs:
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_REF != ''
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0
       - if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_REF != ''
         run: |
-          supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
-          supabase db push --password "$SUPABASE_DB_PASSWORD"
+          supabase link --project-ref "$SUPABASE_PROJECT_REF"
+          supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
           # Sign-in settings from supabase/config.jsonc: email codes, password rules (T014, T015).
           supabase config push --yes
 
