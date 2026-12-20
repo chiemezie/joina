@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../auth/auth_repository.dart';
 
-/// Plain layout for the sign-in screens until the designs (T013) are applied in T017.
+import '../../widgets/ui.dart';
+
+/// Layout for the sign-in screens, in the Joina look.
 class AuthPage extends StatelessWidget {
   const AuthPage({super.key, required this.title, this.subtitle, required this.children});
 
@@ -11,35 +13,7 @@ class AuthPage extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('Joina', style: text.titleMedium?.copyWith(color: Theme.of(context).colorScheme.primary)),
-                  const SizedBox(height: 16),
-                  Text(title, style: text.headlineSmall),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 8),
-                    Text(subtitle!, style: text.bodyMedium),
-                  ],
-                  const SizedBox(height: 24),
-                  ...children,
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => JoinaPage(title: title, subtitle: subtitle, children: children);
 }
 
 /// Shows the latest error under a form.
@@ -53,11 +27,7 @@ class FormError extends StatelessWidget {
     if (message == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Text(
-        message!,
-        key: const Key('form-error'),
-        style: TextStyle(color: Theme.of(context).colorScheme.error),
-      ),
+      child: Notice(message!, key: const Key('form-error'), kind: NoticeKind.error),
     );
   }
 }

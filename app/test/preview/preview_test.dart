@@ -1,0 +1,98 @@
+// Renders the onboarding screens to PNG files for a visual check.
+// Runs only with: flutter test test/preview --dart-define=PREVIEW=true
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:joina/app.dart';
+import 'package:joina/auth/auth_providers.dart';
+import 'package:joina/auth/in_memory_auth_repository.dart';
+import 'package:joina/profile/in_memory_profile_repository.dart';
+import 'package:joina/profile/profile.dart';
+import 'package:joina/screens/onboarding/profile_screen.dart';
+import 'package:material_ui/material_ui.dart';
+
+const _enabled = bool.fromEnvironment('PREVIEW');
+
+Future<void> _loadFonts() async {
+  final inter = FontLoader('Inter');
+  for (final w in ['Regular', 'SemiBold', 'Bold', 'ExtraBold']) {
+    inter.addFont(rootBundle.load('assets/fonts/Inter-$w.otf'));
+  }
+  await inter.load();
+  final icons = FontLoader('MaterialIcons')
+    ..addFont(Future.value(ByteData.sublistView(File('/opt/fl/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf').readAsBytesSync())));
+  await icons.load();
+}
+
+Future<void> _shot(WidgetTester tester, String name) async {
+  await tester.pumpAndSettle();
+  final boundary = tester.renderObject(find.byType(MaterialApp)).parent!;
+  RenderObject? r = tester.renderObject(find.byType(Scaffold).first);
+  while (r != null && r is! RenderRepaintBoundary) {
+    r = r.parent;
+  }
+  final rb = r as RenderRepaintBoundary? ?? boundary as RenderRepaintBoundary;
+  final image = await tester.runAsync(() => rb.toImage(pixelRatio: 1));
+  final bytes = await tester.runAsync(() => image!.toByteData(format: ui.ImageByteFormat.png));
+  File('/tmp/joina_preview/$name.png')
+    ..createSync(recursive: true)
+    ..writeAsBytesSync(bytes!.buffer.asUint8List());
+}
+
+void main() {
+  testWidgets('preview', (tester) async {
+    await tester.runAsync(_loadFonts);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final auth = InMemoryAuthRepository();
+    final profiles = InMemoryProfileRepository(auth, today: DateTime(2026, 12, 20));
+    final png = File('/mnt/project-files/joina/designs/2-home.jpg').readAsBytesSync();
+    await tester.pumpWidget(RepaintBoundary(
+      child: ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(auth),
+          profileRepositoryProvider.overrideWithValue(profiles),
+          photoPickerProvider.overrideWithValue(({required bool camera}) async => PickedPhoto('me.jpg', Uint8List.fromList(png))),
+          birthDatePickerProvider.overrideWithValue((context, current) async => DateTime(1995, 3, 12)),
+        ],
+        child: const JoinaApp(),
+      ),
+    ));
+    await _shot(tester, '01-login');
+    await tester.tap(find.text('New to Joina? Create an account'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '02-signup');
+    await tester.enterText(find.byKey(const Key('name')), 'Ada Okafor');
+    await tester.enterText(find.byKey(const Key('email')), 'ada@example.com');
+    await tester.enterText(find.byKey(const Key('password')), 'joina2026');
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await _shot(tester, '03-verify-email');
+    await tester.enterText(find.byKey(const Key('code')), '123456');
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await _shot(tester, '04-phone');
+    await tester.enterText(find.byKey(const Key('phone')), '0803 123 4567');
+    await tester.tap(find.widgetWithText(FilledButton, 'Send code'));
+    await _shot(tester, '05-phone-code');
+    await tester.enterText(find.byKey(const Key('code')), '123456');
+    await tester.tap(find.widgetWithText(FilledButton, 'Verify phone'));
+    await _shot(tester, '06-profile');
+    await tester.tap(find.byKey(const Key('dob')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Female'));
+    await tester.ensureVisible(find.byKey(const Key('take-photo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('take-photo')));
+    await tester.pumpAndSettle();
+    await _shot(tester, '07-profile-filled');
+    await tester.tap(find.widgetWithText(FilledButton, 'Send for review'));
+    await _shot(tester, '08-pending');
+    profiles.setStatus(AccountStatus.photoRejected, reason: 'Your face is hidden by sunglasses. Please take a new photo without them.');
+    await tester.tap(find.byKey(const Key('check-status')));
+    await _shot(tester, '09-rejected');
+  }, skip: !_enabled);
+}

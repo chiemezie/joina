@@ -31,3 +31,22 @@ When T010 is done: add the SMTP settings, uncomment the `template` block in `sup
 ## Tests
 
 `app/test/auth_flow_test.dart` runs sign-up, wrong and right codes, log out, log back in, unconfirmed log-in, wrong password, form checks and password reset against the in-memory version.
+
+# Onboarding after email (T017-T021)
+
+| Step | Screen | What it does |
+|---|---|---|
+| 2 of 4 | Add your phone number | Nigerian mobile numbers only. Test mode: no text is sent and the code is 123456 (T018). Five wrong codes lock the step for 15 minutes; a new code needs a minute's wait and at most five codes an hour. One number can't verify two accounts. |
+| 3 of 4 | Tell us about you | Date of birth, gender (as on the NIN record) and a photo taken or chosen. JPEG, PNG, WebP or HEIC up to 5 MB, saved to private storage (T019). |
+| - | Joina is for adults | Shown after an under-18 date of birth; the account is deleted and nothing is kept (T020). |
+| 4 of 4 | We're checking your profile | Waiting for the reviewer. "Check again" reloads the status. |
+| - | Please add a new photo | After a rejected photo, with the reviewer's reason (T028). |
+| - | Your photo is approved | Placeholder for the NIN step (T030-T036). |
+
+The router sends each signed-in person to the one screen for their account status (`app/lib/screens/onboarding/onboarding_steps.dart`).
+
+Phone codes: `supabase/migrations/20261220000001_phone_verification.sql`. `private.app_settings.otp_mode` is `test` until the SMS provider is switched on (T037); the code is stored only as a hash.
+
+Look and feel: `app/lib/theme/app_theme.dart` (teal, navy, light grey, Inter), from the product owner's design ideas in the project files. Inter is bundled under the SIL Open Font License (`app/assets/fonts/OFL.txt`).
+
+Screen previews for a visual check: `flutter test test/preview --dart-define=PREVIEW=true` writes PNGs to /tmp/joina_preview.

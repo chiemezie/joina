@@ -304,4 +304,29 @@ exception when insufficient_privilege then
 end $$;
 reset role;
 
+
+-- Phone check in test mode (T018)
+insert into t select 'phone_user', pg_temp.make_user('Tola Phone', 'female', 30, 'email_verified');
+select pg_temp.as_user((select v from t where k = 'phone_user'));
+set local role authenticated;
+select pg_temp.check(public.start_phone_verification('12345') = 'invalid_phone', 'phone: a non-Nigerian number is refused');
+select pg_temp.check(public.start_phone_verification('0803 123 4567') = 'sent', 'phone: a code is sent to a Nigerian number');
+select pg_temp.check(public.start_phone_verification('08031234567') = 'wait_before_resend', 'phone: a new code needs a minute''s wait');
+select pg_temp.check(public.verify_phone('000000') = 'wrong_code', 'phone: a wrong code is refused');
+select pg_temp.check((select status from public.profiles where id = auth.uid()) = 'email_verified', 'phone: a wrong code changes nothing');
+select pg_temp.check(public.verify_phone('123456') = 'ok', 'phone: the test code verifies the phone');
+select pg_temp.check((select status::text || ' ' || phone from public.profiles where id = auth.uid()) = 'phone_verified +2348031234567', 'phone: status and number saved');
+reset role;
+
+insert into t select 'phone_user2', pg_temp.make_user('Bayo Phone', 'male', 30, 'email_verified');
+select pg_temp.as_user((select v from t where k = 'phone_user2'));
+set local role authenticated;
+select pg_temp.check(public.start_phone_verification('+2348031234567') = 'phone_in_use', 'phone: one number cannot verify two accounts');
+select pg_temp.check(public.start_phone_verification('09087654321') = 'sent', 'phone: second user gets a code');
+select pg_temp.check(public.verify_phone('111111') = 'wrong_code' and public.verify_phone('222222') = 'wrong_code'
+  and public.verify_phone('333333') = 'wrong_code' and public.verify_phone('444444') = 'wrong_code', 'phone: four wrong tries');
+select pg_temp.check(public.verify_phone('555555') = 'too_many_attempts', 'phone: the fifth wrong try locks the step');
+select pg_temp.check(public.verify_phone('123456') = 'locked', 'phone: even the right code waits out the lock');
+reset role;
+
 rollback;

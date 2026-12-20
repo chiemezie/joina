@@ -1,51 +1,39 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'auth/auth_providers.dart';
-import 'auth/auth_repository.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/log_in_screen.dart';
 import 'screens/auth/sign_up_screen.dart';
 import 'screens/auth/verify_email_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/onboarding/onboarding_steps.dart';
+import 'screens/onboarding/phone_screen.dart';
+import 'screens/onboarding/profile_screen.dart';
+import 'screens/onboarding/status_screens.dart';
 import 'theme/app_theme.dart';
 
-/// Pages anyone can open. Everything else needs a signed-in person with a confirmed email (T015).
-const _publicPaths = {'/login', '/signup', '/verify-email', '/forgot-password'};
-
-/// Tells the router to check again whenever someone signs in or out.
-class _AuthRefresh extends ChangeNotifier {
-  _AuthRefresh(Stream<AuthUser?> changes) {
-    _sub = changes.listen((_) => notifyListeners());
-  }
-
-  late final StreamSubscription<AuthUser?> _sub;
-
-  @override
-  void dispose() {
-    _sub.cancel();
-    super.dispose();
-  }
-}
+/// Pages for people who are not signed in.
+const _publicPaths = {'/login', '/signup', '/verify-email', '/forgot-password', '/under-18'};
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final repo = ref.watch(authRepositoryProvider);
-  final refresh = _AuthRefresh(repo.changes);
+  final session = ref.watch(sessionProvider);
   final router = GoRouter(
     initialLocation: '/',
-    refreshListenable: refresh,
+    refreshListenable: session,
     redirect: (context, state) {
-      final signedIn = repo.currentUser != null;
-      final isPublic = _publicPaths.contains(state.matchedLocation);
-      if (!signedIn && !isPublic) return '/login';
-      if (signedIn && isPublic) return '/';
-      return null;
+      final loc = state.matchedLocation;
+      if (session.user == null) return _publicPaths.contains(loc) ? null : '/login';
+      final profile = session.profile;
+      if (profile == null) return loc == '/loading' ? null : '/loading';
+      // Signed in: each account status has exactly one place to be (T021).
+      final target = routeForStatus(profile.status);
+      return loc == target ? null : target;
     },
     routes: [
       GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
+      GoRoute(path: '/loading', builder: (context, state) => const LoadingScreen()),
       GoRoute(path: '/login', builder: (context, state) => const LogInScreen()),
       GoRoute(path: '/signup', builder: (context, state) => const SignUpScreen()),
       GoRoute(
@@ -56,12 +44,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/forgot-password',
         builder: (context, state) => ForgotPasswordScreen(email: state.uri.queryParameters['email'] ?? ''),
       ),
+      GoRoute(path: '/under-18', builder: (context, state) => const Under18Screen()),
+      GoRoute(path: '/onboarding/phone', builder: (context, state) => const PhoneScreen()),
+      GoRoute(path: '/onboarding/profile', builder: (context, state) => const ProfileScreen()),
+      GoRoute(path: '/onboarding/pending', builder: (context, state) => const PendingScreen()),
+      GoRoute(path: '/onboarding/identity', builder: (context, state) => const IdentityScreen()),
+      GoRoute(path: '/suspended', builder: (context, state) => const SuspendedScreen()),
     ],
   );
-  ref.onDispose(() {
-    router.dispose();
-    refresh.dispose();
-  });
+  ref.onDispose(router.dispose);
   return router;
 });
 

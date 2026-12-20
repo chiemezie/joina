@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:joina/app.dart';
 import 'package:joina/auth/auth_providers.dart';
 import 'package:joina/auth/in_memory_auth_repository.dart';
+import 'package:joina/profile/in_memory_profile_repository.dart';
 
 Future<InMemoryAuthRepository> _start(WidgetTester tester) async {
   tester.view.physicalSize = const Size(800, 1600);
@@ -11,7 +12,10 @@ Future<InMemoryAuthRepository> _start(WidgetTester tester) async {
   addTearDown(tester.view.reset);
   final repo = InMemoryAuthRepository();
   await tester.pumpWidget(ProviderScope(
-    overrides: [authRepositoryProvider.overrideWithValue(repo)],
+    overrides: [
+      authRepositoryProvider.overrideWithValue(repo),
+      profileRepositoryProvider.overrideWithValue(InMemoryProfileRepository(repo)),
+    ],
     child: const JoinaApp(),
   ));
   await tester.pumpAndSettle();
@@ -57,7 +61,7 @@ void main() {
 
     await _type(tester, 'code', '123456');
     await _tap(tester, 'Confirm');
-    expect(find.text('Hi Ada, you are logged in.'), findsOneWidget);
+    expect(find.text('Add your phone number'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('log-out')));
     await tester.pumpAndSettle();
@@ -66,7 +70,7 @@ void main() {
     await _type(tester, 'email', 'ada@example.com');
     await _type(tester, 'password', 'joina2026');
     await _tap(tester, 'Log in');
-    expect(find.text('Hi Ada, you are logged in.'), findsOneWidget);
+    expect(find.text('Add your phone number'), findsOneWidget);
   });
 
   testWidgets('T015: an unconfirmed email cannot log in and is sent to the code screen', (tester) async {
@@ -130,13 +134,13 @@ void main() {
     await _type(tester, 'code', '123456');
     await _type(tester, 'password', 'newpass2027');
     await _tap(tester, 'Set new password');
-    expect(find.text('Hi Ada, you are logged in.'), findsOneWidget);
+    expect(find.text('Add your phone number'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('log-out')));
     await tester.pumpAndSettle();
     await _type(tester, 'email', 'ada@example.com');
     await _type(tester, 'password', 'newpass2027');
     await _tap(tester, 'Log in');
-    expect(find.text('Hi Ada, you are logged in.'), findsOneWidget);
+    expect(find.text('Add your phone number'), findsOneWidget);
   });
 }
