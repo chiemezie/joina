@@ -13,6 +13,34 @@ class InMemoryProfileRepository implements ProfileRepository {
   final _profiles = <String, Profile>{};
   final _attempts = <String, int>{};
   final _pendingPhone = <String, String>{};
+  final _emails = <String, String>{};
+  final _photoPaths = <String, String>{};
+  final _submittedAt = <String, DateTime>{};
+
+  /// For the in-memory admin: profiles waiting for review, oldest first.
+  List<({String id, Profile profile, String email, String? photoPath, DateTime? submittedAt})> pendingReview() {
+    final out = [
+      for (final e in _profiles.entries)
+        if (e.value.status == AccountStatus.pendingReview)
+          (id: e.key, profile: e.value, email: _emails[e.key] ?? '', photoPath: _photoPaths[e.key], submittedAt: _submittedAt[e.key]),
+    ];
+    out.sort((a, b) => (a.submittedAt ?? DateTime(0)).compareTo(b.submittedAt ?? DateTime(0)));
+    return out;
+  }
+
+  /// For the in-memory admin: approve or reject a photo, as admin_review_photo does.
+  void review(String id, {required bool approve, String? reason}) {
+    final p = _profiles[id];
+    if (p == null || p.status != AccountStatus.pendingReview) throw StateError('profile_not_pending_review');
+    _profiles[id] = Profile(
+      status: approve ? AccountStatus.photoApproved : AccountStatus.photoRejected,
+      fullName: p.fullName,
+      phone: p.phone,
+      dateOfBirth: p.dateOfBirth,
+      gender: p.gender,
+      photoRejectionReason: approve ? null : reason,
+    );
+  }
 
   /// For tests: what an admin would do.
   void setStatus(AccountStatus s, {String? reason}) {
@@ -41,6 +69,7 @@ class InMemoryProfileRepository implements ProfileRepository {
   Future<Profile?> load() async {
     final u = _auth.currentUser;
     if (u == null) return null;
+    _emails[u.id] = u.email;
     return _profiles.putIfAbsent(u.id, () => Profile(status: AccountStatus.emailVerified, fullName: u.fullName));
   }
 
@@ -98,6 +127,15 @@ class InMemoryProfileRepository implements ProfileRepository {
   @override
   Future<void> submitForReview(String photoPath) async {
     final id = _auth.currentUser!.id;
-    _profiles[id] = _copy(_profiles[id]!, status: AccountStatus.pendingReview);
+    final p = _profiles[id]!;
+    _profiles[id] = Profile(
+      status: AccountStatus.pendingReview,
+      fullName: p.fullName,
+      phone: p.phone,
+      dateOfBirth: p.dateOfBirth,
+      gender: p.gender,
+    );
+    _photoPaths[id] = photoPath;
+    _submittedAt[id] = DateTime.now();
   }
 }

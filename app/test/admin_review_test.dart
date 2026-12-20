@@ -1,0 +1,160 @@
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:joina/admin/admin_repository.dart';
+import 'package:joina/app.dart';
+import 'package:joina/auth/auth_providers.dart';
+import 'package:joina/auth/in_memory_auth_repository.dart';
+import 'package:joina/profile/in_memory_profile_repository.dart';
+import 'package:joina/profile/profile.dart';
+import 'package:joina/screens/onboarding/profile_screen.dart';
+import 'package:material_ui/material_ui.dart';
+
+Future<void> _tap(WidgetTester tester, String label) async {
+  await tester.tap(find.widgetWithText(FilledButton, label));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _signUp(WidgetTester tester, String name, String email) async {
+  await tester.tap(find.text('New to Joina? Create an account'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const Key('name')), name);
+  await tester.enterText(find.byKey(const Key('email')), email);
+  await tester.enterText(find.byKey(const Key('password')), 'joina2026');
+  await _tap(tester, 'Create account');
+  await tester.enterText(find.byKey(const Key('code')), '123456');
+  await _tap(tester, 'Confirm');
+}
+
+Future<void> _logIn(WidgetTester tester, String email) async {
+  await tester.enterText(find.byKey(const Key('email')), email);
+  await tester.enterText(find.byKey(const Key('password')), 'joina2026');
+  await _tap(tester, 'Log in');
+}
+
+Future<void> _logOut(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('log-out')));
+  await tester.pumpAndSettle();
+}
+
+/// Ada signs up and sends her profile for review, then logs out.
+Future<InMemoryProfileRepository> _start(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(1000, 2200);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final auth = InMemoryAuthRepository();
+  final profiles = InMemoryProfileRepository(auth, today: DateTime(2026, 12, 20));
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      authRepositoryProvider.overrideWithValue(auth),
+      profileRepositoryProvider.overrideWithValue(profiles),
+      photoPickerProvider
+          .overrideWithValue(({required bool camera}) async => PickedPhoto('me.jpg', Uint8List.fromList(List.filled(2000, 1)))),
+      birthDatePickerProvider.overrideWithValue((context, current) async => DateTime(1995, 3, 12)),
+    ],
+    child: const JoinaApp(),
+  ));
+  await tester.pumpAndSettle();
+  await _signUp(tester, 'Ada Okafor', 'ada@example.com');
+  await tester.enterText(find.byKey(const Key('phone')), '0803 123 4567');
+  await _tap(tester, 'Send code');
+  await tester.enterText(find.byKey(const Key('code')), '123456');
+  await _tap(tester, 'Verify phone');
+  await tester.tap(find.byKey(const Key('dob')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Female'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('take-photo')));
+  await tester.pumpAndSettle();
+  await _tap(tester, 'Send for review');
+  expect(find.textContaining('checking your profile'), findsOneWidget);
+  await _logOut(tester);
+  return profiles;
+}
+
+/// The admin signs up and sets up the authenticator app.
+Future<void> _adminIn(WidgetTester tester) async {
+  await _signUp(tester, 'Joina Admin', 'admin@joina.test');
+  expect(find.text('Protect your admin account'), findsOneWidget);
+  expect(find.byKey(const Key('qr')), findsOneWidget);
+  await tester.enterText(find.byKey(const Key('admin-code')), '654321');
+  await _tap(tester, 'Turn on and continue');
+  expect(find.textContaining('didn\'t work'), findsOneWidget);
+  await tester.enterText(find.byKey(const Key('admin-code')), '123456');
+  await _tap(tester, 'Turn on and continue');
+  expect(find.text('Photo review'), findsOneWidget);
+}
+
+void main() {
+  testWidgets('T026-T028: admin sets up the second step, sees Ada in the queue and rejects with a reason', (tester) async {
+    final profiles = await _start(tester);
+    await _adminIn(tester);
+    expect(find.text('1 waiting, oldest first. Open one to approve or reject the photo.'), findsOneWidget);
+    expect(find.text('Ada Okafor'), findsOneWidget);
+    expect(find.textContaining('Female'), findsOneWidget);
+
+    await tester.tap(find.text('Ada Okafor'));
+    await tester.pumpAndSettle();
+    expect(find.text('+2348031234567'), findsOneWidget);
+    expect(find.text('ada@example.com'), findsOneWidget);
+    expect(find.textContaining('12 March 1995 (age 31)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('reject')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-reject')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Choose a reason'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('reason-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-reject')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing waiting right now.'), findsOneWidget);
+    expect(profiles.pendingReview(), isEmpty);
+    await tester.pump(const Duration(seconds: 5)); // let the message close
+    await tester.pumpAndSettle();
+
+    // Ada sees the reason and can upload a new photo.
+    await _logOut(tester);
+    await _logIn(tester, 'ada@example.com');
+    expect(find.text(rejectionReasons[1]), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Send for review'), findsOneWidget);
+  });
+
+  testWidgets('T028: approving moves the user to the NIN step; later sign-ins ask for the code', (tester) async {
+    await _start(tester);
+    await _adminIn(tester);
+    await tester.tap(find.text('Ada Okafor'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Approve photo');
+    expect(find.text('Nothing waiting right now.'), findsOneWidget);
+    expect(find.textContaining('Photo approved'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5)); // let the message close
+    await tester.pumpAndSettle();
+
+    // Next sign-in: password, then the code. No setup this time.
+    await _logOut(tester);
+    await _logIn(tester, 'admin@joina.test');
+    expect(find.text('Enter your admin code'), findsOneWidget);
+    expect(find.byKey(const Key('qr')), findsNothing);
+    await tester.enterText(find.byKey(const Key('admin-code')), '123456');
+    await _tap(tester, 'Continue');
+    expect(find.text('Photo review'), findsOneWidget);
+
+    await _logOut(tester);
+    await _logIn(tester, 'ada@example.com');
+    expect(find.byKey(const Key('log-out')), findsOneWidget);
+    expect(find.text('Photo review'), findsNothing);
+  });
+
+  testWidgets('a normal user cannot open the admin pages', (tester) async {
+    await _start(tester);
+    await _logIn(tester, 'ada@example.com');
+    expect(find.text('Photo review'), findsNothing);
+    expect(find.textContaining('checking your profile'), findsOneWidget);
+  });
+
+  test('profile model status list matches the database', () {
+    expect(AccountStatus.fromDb('photo_rejected'), AccountStatus.photoRejected);
+  });
+}

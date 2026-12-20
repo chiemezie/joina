@@ -2,7 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'admin/admin_repository.dart';
 import 'auth/auth_providers.dart';
+import 'screens/admin/admin_second_step_screen.dart';
+import 'screens/admin/review_screens.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/log_in_screen.dart';
 import 'screens/auth/sign_up_screen.dart';
@@ -27,6 +30,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (session.user == null) return _publicPaths.contains(loc) ? null : '/login';
       final profile = session.profile;
       if (profile == null) return loc == '/loading' ? null : '/loading';
+      // Admins (T026): the authenticator step first, then only the admin pages.
+      switch (session.adminAccess) {
+        case AdminAccess.needsSecondStep:
+          return loc == '/admin/second-step' ? null : '/admin/second-step';
+        case AdminAccess.ok:
+          return loc.startsWith('/admin') && loc != '/admin/second-step' ? null : '/admin';
+        case AdminAccess.notAdmin:
+          break;
+      }
       // Signed in: each account status has exactly one place to be (T021).
       final target = routeForStatus(profile.status);
       return loc == target ? null : target;
@@ -50,6 +62,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/onboarding/pending', builder: (context, state) => const PendingScreen()),
       GoRoute(path: '/onboarding/identity', builder: (context, state) => const IdentityScreen()),
       GoRoute(path: '/suspended', builder: (context, state) => const SuspendedScreen()),
+      GoRoute(path: '/admin', builder: (context, state) => const ReviewQueueScreen()),
+      GoRoute(path: '/admin/second-step', builder: (context, state) => const AdminSecondStepScreen()),
+      GoRoute(
+        path: '/admin/review/:id',
+        builder: (context, state) => ReviewDetailScreen(userId: state.pathParameters['id']!),
+      ),
     ],
   );
   ref.onDispose(router.dispose);

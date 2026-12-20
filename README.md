@@ -8,7 +8,7 @@ Shared airport rides for Abuja (ABV) and Lagos (LOS). Built from the Joina MVP T
 | `supabase/migrations/` | Database: tables, rules, visibility, seat locking, airports and areas |
 | `supabase/tests/` | Database tests, including every row of the tracker's Visibility Tests sheet |
 | `.github/workflows/` | `ci.yml`: tests on every push, test-site deploy from `main`. `release.yml`: live deploy from a `v*` tag |
-| `docs/` | Decisions (stack, hosting, cost), the database design and sign-in (`auth.md`) |
+| `docs/` | Decisions (stack, hosting, cost), the database design, sign-in (`auth.md`) and the admin area (`admin.md`) |
 
 ## Run locally
 

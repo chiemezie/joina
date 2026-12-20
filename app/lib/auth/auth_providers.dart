@@ -6,6 +6,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
+import '../admin/admin_repository.dart';
+import '../admin/in_memory_admin_repository.dart';
+import '../admin/supabase_admin_repository.dart';
 import '../config/env.dart';
 import '../profile/in_memory_profile_repository.dart';
 import '../profile/profile.dart';
@@ -26,18 +29,31 @@ final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
   return InMemoryProfileRepository(ref.watch(authRepositoryProvider));
 });
 
-/// Who is signed in and where they are in onboarding. The router listens to this.
+final adminRepositoryProvider = Provider<AdminRepository>((ref) {
+  if (Env.hasSupabase) return SupabaseAdminRepository(Supabase.instance.client);
+  final repo = InMemoryAdminRepository(
+    ref.watch(authRepositoryProvider),
+    ref.watch(profileRepositoryProvider) as InMemoryProfileRepository,
+  );
+  ref.onDispose(repo.dispose);
+  return repo;
+});
+
+/// Who is signed in, where they are in onboarding, and whether they are an admin.
+/// The router listens to this.
 class Session extends ChangeNotifier {
-  Session(this.auth, this.profiles) {
+  Session(this.auth, this.profiles, this.admin) {
     _sub = auth.changes.listen((_) => refresh());
     refresh();
   }
 
   final AuthRepository auth;
   final ProfileRepository profiles;
+  final AdminRepository admin;
   late final StreamSubscription<AuthUser?> _sub;
 
   Profile? profile;
+  AdminAccess adminAccess = AdminAccess.notAdmin;
   bool loadFailed = false;
 
   AuthUser? get user => auth.currentUser;
@@ -45,12 +61,14 @@ class Session extends ChangeNotifier {
   Future<void> refresh() async {
     if (auth.currentUser == null) {
       profile = null;
+      adminAccess = AdminAccess.notAdmin;
       loadFailed = false;
       notifyListeners();
       return;
     }
     try {
       profile = await profiles.load();
+      adminAccess = await admin.access();
       loadFailed = false;
     } catch (_) {
       loadFailed = true;
@@ -66,7 +84,11 @@ class Session extends ChangeNotifier {
 }
 
 final sessionProvider = Provider<Session>((ref) {
-  final session = Session(ref.watch(authRepositoryProvider), ref.watch(profileRepositoryProvider));
+  final session = Session(
+    ref.watch(authRepositoryProvider),
+    ref.watch(profileRepositoryProvider),
+    ref.watch(adminRepositoryProvider),
+  );
   ref.onDispose(session.dispose);
   return session;
 });

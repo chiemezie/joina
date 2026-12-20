@@ -8,6 +8,14 @@ create function pg_temp.as_user(uid uuid) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claim.sub', coalesce(uid::text, ''), true);
   perform set_config('request.jwt.claim.role', case when uid is null then 'anon' else 'authenticated' end, true);
+  perform set_config('request.jwt.claims', '{"aal": "aal1"}', true);
+end $$;
+
+-- Signed in with the second step (authenticator code) done, as admins must be (T026).
+create function pg_temp.as_user_aal2(uid uuid) returns void language plpgsql as $$
+begin
+  perform pg_temp.as_user(uid);
+  perform set_config('request.jwt.claims', '{"aal": "aal2"}', true);
 end $$;
 
 create function pg_temp.check(ok boolean, label text) returns void language plpgsql as $$
@@ -258,6 +266,19 @@ reset role;
 insert into public.admins values ((select v from t where k = 'poster'));
 select pg_temp.as_user((select v from t where k = 'poster'));
 set local role authenticated;
+select pg_temp.check(public.my_admin_status() = 'needs_second_step', 'admin: password alone gives needs_second_step');
+do $$
+begin
+  perform public.admin_review_queue();
+  raise exception 'FAILED: admin tools opened without the second step';
+exception when others then
+  if sqlerrm not like '%admins_only%' then raise; end if;
+  raise notice 'pass: admin tools need the authenticator step';
+end $$;
+reset role;
+select pg_temp.as_user_aal2((select v from t where k = 'poster'));
+set local role authenticated;
+select pg_temp.check(public.my_admin_status() = 'ok', 'admin: second step done gives ok');
 select public.admin_suspend((select v from t where k = 'poster_man'), 'test');
 reset role;
 select pg_temp.check(not pg_temp.sees('man', 'men'), 'suspended poster''s trips disappear');
@@ -271,11 +292,71 @@ set local role authenticated;
 select public.report_user((select v from t where k = 'blocked'), 'Rude in messages');
 select pg_temp.check((select count(*) from public.reports) = 0, 'a normal user cannot read reports');
 reset role;
-select pg_temp.as_user((select v from t where k = 'poster'));
+select pg_temp.as_user_aal2((select v from t where k = 'poster'));
 set local role authenticated;
 select pg_temp.check((select count(*) from public.reports) = 1, 'report reaches the admin area');
 select pg_temp.check(exists (select 1 from public.notifications where kind = 'report_received'), 'admin is notified of the report');
 reset role;
+
+
+-- Review queue (T027) and approve or reject with a reason (T028), admin limit (T026)
+insert into t select 'reviewee', pg_temp.make_user('Ngozi Review', 'female', 27, 'phone_verified');
+select pg_temp.as_user((select v from t where k = 'reviewee'));
+set local role authenticated;
+select pg_temp.check(public.my_admin_status() = 'not_admin', 'admin: a normal user is not_admin');
+select public.submit_profile_for_review((select v from t where k = 'reviewee')::text || '/photo.jpg');
+reset role;
+insert into storage.objects (bucket_id, name) values ('selfies', (select v from t where k = 'reviewee')::text || '/photo.jpg');
+select pg_temp.check(exists (select 1 from public.notifications n where n.kind = 'admin_new_profile'
+  and n.payload ->> 'profile_id' = (select v from t where k = 'reviewee')::text), 'review: admins are told about a new profile');
+select pg_temp.as_user((select v from t where k = 'poster'));
+set local role authenticated;
+select pg_temp.check((select count(*) from storage.objects where name like (select v from t where k = 'reviewee')::text || '/%') = 0,
+  'review: selfies stay hidden from an admin without the second step');
+reset role;
+select pg_temp.as_user_aal2((select v from t where k = 'poster'));
+set local role authenticated;
+select pg_temp.check((select count(*) from storage.objects where name like (select v from t where k = 'reviewee')::text || '/%') = 1,
+  'review: an admin with the second step can open the selfie');
+select pg_temp.check(exists (select 1 from public.admin_review_queue() q where q.id = (select v from t where k = 'reviewee')
+  and q.phone is not null and q.email is not null and q.submitted_for_review_at is not null), 'review: the queue shows the new profile');
+do $$
+begin
+  perform public.admin_review_photo((select v from t where k = 'reviewee'), false, '  ');
+  raise exception 'FAILED: rejected without a reason';
+exception when others then
+  if sqlerrm not like '%rejection_reason_required%' then raise; end if;
+  raise notice 'pass: review: a rejection needs a reason';
+end $$;
+select public.admin_review_photo((select v from t where k = 'reviewee'), false, 'Your face is not clearly visible');
+select pg_temp.check(not exists (select 1 from public.admin_review_queue() q where q.id = (select v from t where k = 'reviewee')),
+  'review: a rejected profile leaves the queue');
+reset role;
+select pg_temp.check((select status::text || ' ' || photo_rejection_reason from public.profiles where id = (select v from t where k = 'reviewee'))
+  = 'photo_rejected Your face is not clearly visible', 'review: the user sees the rejection reason');
+select pg_temp.check(exists (select 1 from public.audit_log where action = 'photo_rejected' and target_user_id = (select v from t where k = 'reviewee')
+  and admin_id = (select v from t where k = 'poster')), 'review: the rejection is in the audit log with who did it');
+select pg_temp.as_user((select v from t where k = 'reviewee'));
+set local role authenticated;
+select public.submit_profile_for_review((select v from t where k = 'reviewee')::text || '/photo2.jpg');
+reset role;
+select pg_temp.as_user_aal2((select v from t where k = 'poster'));
+set local role authenticated;
+select public.admin_review_photo((select v from t where k = 'reviewee'), true);
+reset role;
+select pg_temp.check((select status from public.profiles where id = (select v from t where k = 'reviewee')) = 'photo_approved',
+  'review: a re-uploaded photo can be approved');
+insert into t select 'admin2', pg_temp.make_user('Backup Reviewer', 'male', 40, 'email_verified');
+insert into t select 'admin3', pg_temp.make_user('Third Reviewer', 'male', 40, 'email_verified');
+insert into public.admins values ((select v from t where k = 'admin2'));
+do $$
+begin
+  insert into public.admins values ((select v from t where k = 'admin3'));
+  raise exception 'FAILED: a third admin was added';
+exception when others then
+  if sqlerrm not like '%admin_limit_reached%' then raise; end if;
+  raise notice 'pass: admin: only two admins (you and one backup reviewer)';
+end $$;
 
 -- Permissions: the app cannot record its own NIN result, and admin tools refuse non-admins
 select pg_temp.as_user((select v from t where k = 'unverified'));

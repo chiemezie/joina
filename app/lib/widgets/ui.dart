@@ -100,7 +100,15 @@ class JoinaPage extends StatelessWidget {
     required this.children,
     this.bottom = const [],
     this.onLogOut,
+    this.maxWidth = 460,
+    this.actions = const [],
   });
+
+  /// Wider for the admin pages, which are used on a computer.
+  final double maxWidth;
+
+  /// Extra buttons in the top bar, before Log out.
+  final List<Widget> actions;
 
   final String title;
   final String? subtitle;
@@ -118,7 +126,7 @@ class JoinaPage extends StatelessWidget {
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
+            constraints: BoxConstraints(maxWidth: maxWidth),
             child: Column(
               children: [
                 Padding(
@@ -127,6 +135,7 @@ class JoinaPage extends StatelessWidget {
                     children: [
                       const JoinaLogo(),
                       const Spacer(),
+                      ...actions,
                       if (onLogOut != null)
                         TextButton(key: const Key('log-out'), onPressed: onLogOut, child: const Text('Log out')),
                     ],

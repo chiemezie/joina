@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:joina/admin/in_memory_admin_repository.dart';
 import 'package:joina/app.dart';
 import 'package:joina/auth/auth_providers.dart';
 import 'package:joina/auth/in_memory_auth_repository.dart';
@@ -28,10 +29,10 @@ Future<void> _loadFonts() async {
   await icons.load();
 }
 
-Future<void> _shot(WidgetTester tester, String name) async {
+Future<void> _shot(WidgetTester tester, String name, {bool whole = false}) async {
   await tester.pumpAndSettle();
   final boundary = tester.renderObject(find.byType(MaterialApp)).parent!;
-  RenderObject? r = tester.renderObject(find.byType(Scaffold).first);
+  RenderObject? r = whole ? boundary : tester.renderObject(find.byType(Scaffold).first);
   while (r != null && r is! RenderRepaintBoundary) {
     r = r.parent;
   }
@@ -52,11 +53,13 @@ void main() {
     final auth = InMemoryAuthRepository();
     final profiles = InMemoryProfileRepository(auth, today: DateTime(2026, 12, 20));
     final png = File('/mnt/project-files/joina/designs/2-home.jpg').readAsBytesSync();
+    final selfie = File('/tmp/joina_selfie.jpg').existsSync() ? File('/tmp/joina_selfie.jpg').readAsBytesSync() : png;
     await tester.pumpWidget(RepaintBoundary(
       child: ProviderScope(
         overrides: [
           authRepositoryProvider.overrideWithValue(auth),
           profileRepositoryProvider.overrideWithValue(profiles),
+          adminRepositoryProvider.overrideWithValue(InMemoryAdminRepository(auth, profiles, samplePhoto: selfie)),
           photoPickerProvider.overrideWithValue(({required bool camera}) async => PickedPhoto('me.jpg', Uint8List.fromList(png))),
           birthDatePickerProvider.overrideWithValue((context, current) async => DateTime(1995, 3, 12)),
         ],
@@ -94,5 +97,38 @@ void main() {
     profiles.setStatus(AccountStatus.photoRejected, reason: 'Your face is hidden by sunglasses. Please take a new photo without them.');
     await tester.tap(find.byKey(const Key('check-status')));
     await _shot(tester, '09-rejected');
+
+    // Admin (T026-T028)
+    await tester.ensureVisible(find.byKey(const Key('take-photo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('take-photo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Send for review'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('log-out')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New to Joina? Create an account'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('name')), 'Joina Admin');
+    await tester.enterText(find.byKey(const Key('email')), 'admin@joina.test');
+    await tester.enterText(find.byKey(const Key('password')), 'joina2026');
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('code')), '123456');
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await _shot(tester, '10-admin-setup');
+    await tester.enterText(find.byKey(const Key('admin-code')), '123456');
+    await tester.tap(find.widgetWithText(FilledButton, 'Turn on and continue'));
+    await _shot(tester, '11-admin-queue');
+    await tester.tap(find.text('Ada Okafor'));
+    await _shot(tester, '12-admin-review');
+    await tester.tap(find.byKey(const Key('reject')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reason-0')));
+    await _shot(tester, '13-admin-reject', whole: true);
+    Navigator.of(tester.element(find.byKey(const Key('reason-0')))).pop();
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(1280, 900);
+    await _shot(tester, '14-admin-review-desktop');
   }, skip: !_enabled);
 }
