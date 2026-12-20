@@ -28,6 +28,24 @@ class InMemoryAdminRepository implements AdminRepository {
   late final StreamSubscription<AuthUser?> _sub;
 
   final _withAuthenticator = <String>{};
+  final _log = <AuditEntry>[];
+
+  void _audit(String action, String targetId, {String? reason}) {
+    final target = _profiles.everyone().where((e) => e.id == targetId).firstOrNull;
+    _log.insert(
+      0,
+      AuditEntry(
+        at: DateTime.now(),
+        action: action,
+        adminName: _auth.currentUser!.fullName,
+        targetName: target?.profile.fullName ?? 'Removed account',
+        targetEmail: target?.email,
+        reason: reason,
+      ),
+    );
+  }
+
+  bool _emailIsAdmin(String email) => adminEmails.contains(email.toLowerCase());
   bool _secondStepDone = false;
 
   bool get _isAdmin {
@@ -95,6 +113,7 @@ class InMemoryAdminRepository implements AdminRepository {
   Future<void> approvePhoto(String userId) async {
     _requireOk();
     _profiles.review(userId, approve: true);
+    _audit('photo_approved', userId);
   }
 
   @override
@@ -102,6 +121,54 @@ class InMemoryAdminRepository implements AdminRepository {
     _requireOk();
     if (reason.trim().isEmpty) throw StateError('rejection_reason_required');
     _profiles.review(userId, approve: false, reason: reason);
+    _audit('photo_rejected', userId, reason: reason);
+  }
+
+  @override
+  Future<List<UserSummary>> findUsers(String query) async {
+    _requireOk();
+    final q = query.trim().toLowerCase();
+    if (q.length < 2) return [];
+    final digits = q.replaceAll(RegExp(r'[^0-9]'), '');
+    final found = [
+      for (final e in _profiles.everyone())
+        if (e.profile.fullName.toLowerCase().contains(q) ||
+            e.email.toLowerCase().contains(q) ||
+            (digits.isNotEmpty && (e.profile.phone ?? '').contains(digits)))
+          UserSummary(
+            id: e.id,
+            fullName: e.profile.fullName,
+            email: e.email,
+            phone: e.profile.phone,
+            status: e.profile.status,
+            isAdmin: _emailIsAdmin(e.email),
+          ),
+    ];
+    found.sort((a, b) => a.fullName.compareTo(b.fullName));
+    return found;
+  }
+
+  @override
+  Future<void> suspend(String userId, String reason) async {
+    _requireOk();
+    if (reason.trim().isEmpty) throw StateError('suspension_reason_required');
+    final email = _profiles.everyone().firstWhere((e) => e.id == userId).email;
+    if (_emailIsAdmin(email)) throw StateError('cannot_suspend_admin');
+    _profiles.setSuspended(userId, true);
+    _audit('suspended', userId, reason: reason);
+  }
+
+  @override
+  Future<void> reinstate(String userId) async {
+    _requireOk();
+    _profiles.setSuspended(userId, false);
+    _audit('reinstated', userId);
+  }
+
+  @override
+  Future<List<AuditEntry>> auditLog() async {
+    _requireOk();
+    return List.of(_log);
   }
 
   void dispose() => _sub.cancel();

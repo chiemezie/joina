@@ -83,7 +83,7 @@ Future<void> _adminIn(WidgetTester tester) async {
   expect(find.textContaining('didn\'t work'), findsOneWidget);
   await tester.enterText(find.byKey(const Key('admin-code')), '123456');
   await _tap(tester, 'Turn on and continue');
-  expect(find.text('Photo review'), findsOneWidget);
+  expect(find.byKey(const Key('tab-review')), findsOneWidget);
 }
 
 void main() {
@@ -139,18 +139,86 @@ void main() {
     expect(find.byKey(const Key('qr')), findsNothing);
     await tester.enterText(find.byKey(const Key('admin-code')), '123456');
     await _tap(tester, 'Continue');
-    expect(find.text('Photo review'), findsOneWidget);
+    expect(find.byKey(const Key('tab-review')), findsOneWidget);
 
     await _logOut(tester);
     await _logIn(tester, 'ada@example.com');
     expect(find.byKey(const Key('log-out')), findsOneWidget);
-    expect(find.text('Photo review'), findsNothing);
+    expect(find.byKey(const Key('tab-review')), findsNothing);
+  });
+
+  testWidgets('T039 + T038: admin finds Ada, suspends and reinstates her, and the audit log shows it', (tester) async {
+    await _start(tester);
+    await _adminIn(tester);
+    await tester.tap(find.text('Ada Okafor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reject')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reason-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-reject')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('tab-people')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('people-search')), 'ada');
+    await tester.tap(find.byKey(const Key('people-search-go')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ada Okafor'), findsOneWidget);
+    expect(find.text('Photo rejected'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Suspend'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-suspend')));
+    await tester.pumpAndSettle();
+    expect(find.text('Write a short reason.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('suspend-reason')), 'Fake profile');
+    await tester.tap(find.byKey(const Key('confirm-suspend')));
+    await tester.pumpAndSettle();
+    expect(find.text('Suspended'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // The admin's own account can't be suspended.
+    await tester.enterText(find.byKey(const Key('people-search')), 'admin');
+    await tester.tap(find.byKey(const Key('people-search-go')));
+    await tester.pumpAndSettle();
+    expect(find.text('Admin'), findsWidgets);
+    expect(find.widgetWithText(OutlinedButton, 'Suspend'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('tab-log')));
+    await tester.pumpAndSettle();
+    expect(find.text('Reason: Fake profile'), findsOneWidget);
+    expect(find.text('Reason: ${rejectionReasons[0]}'), findsOneWidget);
+
+    // Ada now sees the suspended screen.
+    await _logOut(tester);
+    await _logIn(tester, 'ada@example.com');
+    expect(find.text('Your account is on hold'), findsOneWidget);
+    await _logOut(tester);
+
+    // Reinstated, she is back where she was.
+    await _logIn(tester, 'admin@joina.test');
+    await tester.enterText(find.byKey(const Key('admin-code')), '123456');
+    await _tap(tester, 'Continue');
+    await tester.tap(find.byKey(const Key('tab-people')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('people-search')), 'ada');
+    await tester.tap(find.byKey(const Key('people-search-go')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Reinstate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-reinstate')));
+    await tester.pumpAndSettle();
+    expect(find.text('Photo rejected'), findsOneWidget);
   });
 
   testWidgets('a normal user cannot open the admin pages', (tester) async {
     await _start(tester);
     await _logIn(tester, 'ada@example.com');
-    expect(find.text('Photo review'), findsNothing);
+    expect(find.byKey(const Key('tab-review')), findsNothing);
     expect(find.textContaining('checking your profile'), findsOneWidget);
   });
 

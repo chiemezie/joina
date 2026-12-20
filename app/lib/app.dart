@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'admin/admin_repository.dart';
 import 'auth/auth_providers.dart';
 import 'screens/admin/admin_second_step_screen.dart';
+import 'screens/admin/people_screens.dart';
 import 'screens/admin/review_screens.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/log_in_screen.dart';
@@ -63,6 +64,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/onboarding/identity', builder: (context, state) => const IdentityScreen()),
       GoRoute(path: '/suspended', builder: (context, state) => const SuspendedScreen()),
       GoRoute(path: '/admin', builder: (context, state) => const ReviewQueueScreen()),
+      GoRoute(path: '/admin/people', builder: (context, state) => const PeopleScreen()),
+      GoRoute(path: '/admin/log', builder: (context, state) => const AuditLogScreen()),
       GoRoute(path: '/admin/second-step', builder: (context, state) => const AdminSecondStepScreen()),
       GoRoute(
         path: '/admin/review/:id',

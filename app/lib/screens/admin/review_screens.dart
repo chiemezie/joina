@@ -10,6 +10,7 @@ import '../../profile/profile.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui.dart';
 import '../onboarding/onboarding_steps.dart';
+import 'admin_tabs.dart';
 
 /// Profiles waiting for photo review, oldest first (T027).
 final reviewQueueProvider = FutureProvider.autoDispose<List<PendingProfile>>(
@@ -70,6 +71,7 @@ class ReviewQueueScreen extends ConsumerWidget {
         ),
       ],
       children: [
+        const AdminTabs(AdminTab.review),
         switch (queue) {
           AsyncData(:final value) when value.isEmpty => const Notice(
             'New profiles show up here as soon as someone submits their photo. Press refresh to check again.',

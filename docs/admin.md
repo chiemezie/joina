@@ -1,4 +1,4 @@
-# Admin area (T026 to T029)
+# Admin area (T026 to T029, T038, T039)
 
 The admin area is where the reviewers look at new profiles and approve or reject the photo.
 It opens at the same address as the app: an admin logs in with their normal email and password,
@@ -65,6 +65,19 @@ The ready-made reasons are placeholder wording in `app/lib/admin/admin_repositor
 (`rejectionReasons`) until the product owner's text from T016 arrives.
 
 Photos are private. They are loaded with the admin's own sign-in and are never public links.
+
+## People: suspend and reinstate (T039)
+
+- Search by name, email or phone (at least 2 characters).
+- **Suspend** needs a short reason. The person is signed out, cannot sign in, and their trips and
+  requests disappear. They see an "account on hold" screen.
+- **Reinstate** returns them to exactly the step they were on before.
+- Admin accounts cannot be suspended, so neither reviewer can lock the other out.
+
+## Audit log (T038)
+
+Every photo decision, suspension and reinstatement is listed newest first, with who did it, to
+whom, when and the reason. The app can only read it; nothing in the app edits or deletes entries.
 
 ## New-profile alert (T029)
 

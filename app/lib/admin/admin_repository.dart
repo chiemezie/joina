@@ -56,7 +56,59 @@ class PendingProfile {
   final DateTime? submittedAt;
 }
 
-/// Admin login (T026) and photo review (T027, T028).
+/// A person found by search on the People page (T039).
+class UserSummary {
+  const UserSummary({
+    required this.id,
+    required this.fullName,
+    required this.email,
+    required this.phone,
+    required this.status,
+    required this.isAdmin,
+  });
+
+  final String id;
+  final String fullName;
+  final String? email;
+  final String? phone;
+  final AccountStatus status;
+
+  /// Admins cannot be suspended.
+  final bool isAdmin;
+}
+
+/// One admin action (T038).
+class AuditEntry {
+  const AuditEntry({
+    required this.at,
+    required this.action,
+    required this.adminName,
+    required this.targetName,
+    required this.targetEmail,
+    required this.reason,
+  });
+
+  final DateTime at;
+  final String action;
+  final String adminName;
+  final String targetName;
+  final String? targetEmail;
+  final String? reason;
+
+  /// "rejected the photo of", for "Ada rejected the photo of Bayo".
+  String get verb => switch (action) {
+    'photo_approved' => 'approved the photo of',
+    'photo_rejected' => 'rejected the photo of',
+    'suspended' => 'suspended',
+    'reinstated' => 'reinstated',
+    'nin_retry_allowed' => 'allowed another NIN check for',
+    'identity_changed' => 'changed the identity details of',
+    'report_closed' => 'closed a report about',
+    _ => action.replaceAll('_', ' '),
+  };
+}
+
+/// Admin login (T026), photo review (T027, T028), people (T039) and the audit log (T038).
 abstract class AdminRepository {
   Future<AdminAccess> access();
 
@@ -81,6 +133,16 @@ abstract class AdminRepository {
   Future<void> approvePhoto(String userId);
 
   Future<void> rejectPhoto(String userId, String reason);
+
+  /// Name, email or phone; at least 2 characters.
+  Future<List<UserSummary>> findUsers(String query);
+
+  Future<void> suspend(String userId, String reason);
+
+  Future<void> reinstate(String userId);
+
+  /// Newest first.
+  Future<List<AuditEntry>> auditLog();
 }
 
 /// Ready-made rejection reasons (T028). The user sees the reason on their profile screen.

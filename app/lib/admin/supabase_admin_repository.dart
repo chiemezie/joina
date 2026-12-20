@@ -88,4 +88,43 @@ class SupabaseAdminRepository implements AdminRepository {
   @override
   Future<void> rejectPhoto(String userId, String reason) =>
       _client.rpc('admin_review_photo', params: {'p_user': userId, 'p_approve': false, 'p_reason': reason});
+
+  @override
+  Future<List<UserSummary>> findUsers(String query) async {
+    final rows = (await _client.rpc('admin_find_users', params: {'p_query': query})) as List<dynamic>;
+    return [
+      for (final r in rows.cast<Map<String, dynamic>>())
+        UserSummary(
+          id: r['id'] as String,
+          fullName: (r['full_name'] as String?) ?? '',
+          email: r['email'] as String?,
+          phone: r['phone'] as String?,
+          status: AccountStatus.fromDb(r['status'] as String),
+          isAdmin: (r['is_admin'] as bool?) ?? false,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> suspend(String userId, String reason) =>
+      _client.rpc('admin_suspend', params: {'p_user': userId, 'p_reason': reason});
+
+  @override
+  Future<void> reinstate(String userId) => _client.rpc('admin_reinstate', params: {'p_user': userId});
+
+  @override
+  Future<List<AuditEntry>> auditLog() async {
+    final rows = (await _client.rpc('admin_audit_log', params: {'p_limit': 200})) as List<dynamic>;
+    return [
+      for (final r in rows.cast<Map<String, dynamic>>())
+        AuditEntry(
+          at: DateTime.parse(r['created_at'] as String).toLocal(),
+          action: r['action'] as String,
+          adminName: (r['admin_name'] as String?) ?? '',
+          targetName: (r['target_name'] as String?) ?? '',
+          targetEmail: r['target_email'] as String?,
+          reason: (r['details'] as Map<String, dynamic>?)?['reason'] as String?,
+        ),
+    ];
+  }
 }

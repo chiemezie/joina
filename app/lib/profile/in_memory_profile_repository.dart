@@ -22,10 +22,45 @@ class InMemoryProfileRepository implements ProfileRepository {
     final out = [
       for (final e in _profiles.entries)
         if (e.value.status == AccountStatus.pendingReview)
-          (id: e.key, profile: e.value, email: _emails[e.key] ?? '', photoPath: _photoPaths[e.key], submittedAt: _submittedAt[e.key]),
+          (
+            id: e.key,
+            profile: e.value,
+            email: _emails[e.key] ?? '',
+            photoPath: _photoPaths[e.key],
+            submittedAt: _submittedAt[e.key],
+          ),
     ];
     out.sort((a, b) => (a.submittedAt ?? DateTime(0)).compareTo(b.submittedAt ?? DateTime(0)));
     return out;
+  }
+
+  /// For the in-memory admin: everyone, with their email.
+  List<({String id, Profile profile, String email})> everyone() => [
+    for (final e in _profiles.entries) (id: e.key, profile: e.value, email: _emails[e.key] ?? ''),
+  ];
+
+  final _beforeSuspension = <String, AccountStatus>{};
+
+  /// For the in-memory admin: suspend, or reinstate to where they were.
+  void setSuspended(String id, bool suspended) {
+    final p = _profiles[id]!;
+    final AccountStatus next;
+    if (suspended) {
+      if (p.status == AccountStatus.suspended) throw StateError('not_found_or_already_suspended');
+      _beforeSuspension[id] = p.status;
+      next = AccountStatus.suspended;
+    } else {
+      if (p.status != AccountStatus.suspended) throw StateError('not_suspended');
+      next = _beforeSuspension.remove(id)!;
+    }
+    _profiles[id] = Profile(
+      status: next,
+      fullName: p.fullName,
+      phone: p.phone,
+      dateOfBirth: p.dateOfBirth,
+      gender: p.gender,
+      photoRejectionReason: p.photoRejectionReason,
+    );
   }
 
   /// For the in-memory admin: approve or reject a photo, as admin_review_photo does.
@@ -57,13 +92,13 @@ class InMemoryProfileRepository implements ProfileRepository {
   }
 
   Profile _copy(Profile p, {AccountStatus? status, String? phone, DateTime? dob, Gender? gender}) => Profile(
-        status: status ?? p.status,
-        fullName: p.fullName,
-        phone: phone ?? p.phone,
-        dateOfBirth: dob ?? p.dateOfBirth,
-        gender: gender ?? p.gender,
-        photoRejectionReason: p.photoRejectionReason,
-      );
+    status: status ?? p.status,
+    fullName: p.fullName,
+    phone: phone ?? p.phone,
+    dateOfBirth: dob ?? p.dateOfBirth,
+    gender: gender ?? p.gender,
+    photoRejectionReason: p.photoRejectionReason,
+  );
 
   @override
   Future<Profile?> load() async {
@@ -121,8 +156,7 @@ class InMemoryProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<String> uploadPhoto(Uint8List bytes, String extension) async =>
-      '${_auth.currentUser!.id}/photo.$extension';
+  Future<String> uploadPhoto(Uint8List bytes, String extension) async => '${_auth.currentUser!.id}/photo.$extension';
 
   @override
   Future<void> submitForReview(String photoPath) async {

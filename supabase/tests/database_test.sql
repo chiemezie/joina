@@ -358,6 +358,52 @@ exception when others then
   raise notice 'pass: admin: only two admins (you and one backup reviewer)';
 end $$;
 
+
+-- Find people, suspend and reinstate (T039), audit log with names (T038)
+select pg_temp.as_user_aal2((select v from t where k = 'poster'));
+set local role authenticated;
+select pg_temp.check(exists (select 1 from public.admin_find_users('ngozi') f where f.id = (select v from t where k = 'reviewee')),
+  'admin: find a person by name');
+select pg_temp.check(exists (select 1 from public.admin_find_users('ngozi.review@') f where f.id = (select v from t where k = 'reviewee')),
+  'admin: find a person by email');
+select pg_temp.check((select count(*) from public.admin_find_users('n')) = 0, 'admin: one letter finds nobody (too broad)');
+do $$
+begin
+  perform public.admin_suspend((select v from t where k = 'reviewee'), ' ');
+  raise exception 'FAILED: suspended without a reason';
+exception when others then
+  if sqlerrm not like '%suspension_reason_required%' then raise; end if;
+  raise notice 'pass: admin: suspending needs a reason';
+end $$;
+do $$
+begin
+  perform public.admin_suspend((select v from t where k = 'admin2'), 'test');
+  raise exception 'FAILED: an admin suspended an admin';
+exception when others then
+  if sqlerrm not like '%cannot_suspend_admin%' then raise; end if;
+  raise notice 'pass: admin: an admin cannot be suspended';
+end $$;
+select public.admin_suspend((select v from t where k = 'reviewee'), 'Fake profile');
+select public.admin_reinstate((select v from t where k = 'reviewee'));
+select pg_temp.check((select status from public.profiles where id = (select v from t where k = 'reviewee')) = 'photo_approved',
+  'admin: reinstating returns the person to where they were');
+select pg_temp.check((select string_agg(action, ',' order by id) from public.admin_audit_log(3)) is not null
+  and (select action from public.admin_audit_log(1)) = 'reinstated'
+  and (select admin_name || ' / ' || target_name from public.admin_audit_log(1)) like '% / Ngozi Review',
+  'admin: audit log shows newest first, with who did it and to whom');
+reset role;
+select pg_temp.as_user((select v from t where k = 'reviewee'));
+set local role authenticated;
+do $$
+begin
+  perform public.admin_audit_log();
+  raise exception 'FAILED: a normal user read the audit log';
+exception when others then
+  if sqlerrm not like '%admins_only%' then raise; end if;
+  raise notice 'pass: admin: a normal user cannot read the audit log';
+end $$;
+reset role;
+
 -- Permissions: the app cannot record its own NIN result, and admin tools refuse non-admins
 select pg_temp.as_user((select v from t where k = 'unverified'));
 set local role authenticated;
