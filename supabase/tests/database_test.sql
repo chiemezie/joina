@@ -404,6 +404,18 @@ exception when others then
 end $$;
 reset role;
 
+
+-- Security pass (T043): selfies stay private
+select pg_temp.check((select public from storage.buckets where id = 'selfies') = false, 'security: the selfie bucket is private (no public links)');
+select pg_temp.as_user(null);
+set local role anon;
+select pg_temp.check((select count(*) from storage.objects where bucket_id = 'selfies') = 0, 'security: signed-out visitors see no selfies');
+reset role;
+select pg_temp.as_user((select v from t where k = 'man'));
+set local role authenticated;
+select pg_temp.check((select count(*) from storage.objects where bucket_id = 'selfies') = 0, 'security: a normal user sees no one else''s selfie');
+reset role;
+
 -- Permissions: the app cannot record its own NIN result, and admin tools refuse non-admins
 select pg_temp.as_user((select v from t where k = 'unverified'));
 set local role authenticated;
