@@ -68,6 +68,17 @@ abstract class ProfileRepository {
   Future<String> uploadPhoto(Uint8List bytes, String extension);
 
   Future<void> submitForReview(String photoPath);
+
+  /// Sends the NIN for the identity check, with the person's consent (T031).
+  /// Returns verified, a mismatch reason (name_mismatch, date_of_birth_mismatch, gender_mismatch,
+  /// nin_already_used), nin_check_limit_reached, or not_available while no NIN provider is connected (T030, T032).
+  Future<String> submitNin(String nin);
+}
+
+/// An NIN is 11 digits. Spaces are ignored.
+String? normaliseNin(String input) {
+  final d = input.replaceAll(RegExp(r'\s'), '');
+  return RegExp(r'^\d{11}$').hasMatch(d) ? d : null;
 }
 
 /// Age in whole years on [on].

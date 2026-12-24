@@ -50,7 +50,7 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
   }
 }
 
-/// After the photo is approved: the NIN step (T030-T036), or its result.
+/// The NIN check's result: running or failed (T033). The NIN step itself is NinScreen (T031).
 class IdentityScreen extends ConsumerWidget {
   const IdentityScreen({super.key});
 

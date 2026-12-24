@@ -172,4 +172,20 @@ class InMemoryProfileRepository implements ProfileRepository {
     _photoPaths[id] = photoPath;
     _submittedAt[id] = DateTime.now();
   }
+
+  /// For tests: whether a NIN provider is connected, and which NIN matches the profile.
+  bool ninProviderConnected = false;
+  static const matchingNin = '12345678901';
+  final _ninChecks = <String, int>{};
+
+  @override
+  Future<String> submitNin(String nin) async {
+    final id = _auth.currentUser!.id;
+    if (!ninProviderConnected) return 'not_available';
+    if ((_ninChecks[id] ?? 0) >= 1) return 'nin_check_limit_reached';
+    _ninChecks[id] = (_ninChecks[id] ?? 0) + 1;
+    final ok = nin == matchingNin;
+    _profiles[id] = _copy(_profiles[id]!, status: ok ? AccountStatus.verified : AccountStatus.ninFailed);
+    return ok ? 'verified' : 'name_mismatch';
+  }
 }

@@ -6,7 +6,8 @@ String routeForStatus(AccountStatus s) => switch (s) {
       AccountStatus.emailVerified => '/onboarding/phone',
       AccountStatus.phoneVerified || AccountStatus.photoRejected => '/onboarding/profile',
       AccountStatus.pendingReview => '/onboarding/pending',
-      AccountStatus.photoApproved || AccountStatus.ninSubmitted || AccountStatus.ninFailed => '/onboarding/identity',
+      AccountStatus.photoApproved => '/onboarding/nin',
+      AccountStatus.ninSubmitted || AccountStatus.ninFailed => '/onboarding/identity',
       AccountStatus.verified => '/',
       AccountStatus.suspended => '/suspended',
     };

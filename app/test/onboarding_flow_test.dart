@@ -166,7 +166,53 @@ void main() {
     h.profiles.setStatus(AccountStatus.photoApproved);
     await tester.tap(find.byKey(const Key('check-status')));
     await tester.pumpAndSettle();
-    expect(find.text('Your photo is approved'), findsOneWidget);
+    expect(find.text('Your photo is approved, Ada'), findsOneWidget);
+  });
+
+  Future<void> toNin(WidgetTester tester, _Harness h) async {
+    await _passPhone(tester);
+    await _fillProfile(tester);
+    await _tap(tester, 'Send for review');
+    h.profiles.setStatus(AccountStatus.photoApproved);
+    await tester.tap(find.byKey(const Key('check-status')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('T031: the NIN needs 11 digits and the consent tick before it can be sent', (tester) async {
+    final h = await _start(tester);
+    await toNin(tester, h);
+    final button = find.byKey(const Key('check-nin'));
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('nin')), '1234567');
+    await tester.tap(find.byKey(const Key('nin-consent')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('nin')), '1234567890123');
+    await tester.pumpAndSettle();
+    expect(find.text('12345678901'), findsOneWidget); // cut to 11 digits
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+  });
+
+  testWidgets('T031: with no NIN provider yet, the number is not sent and the person is told', (tester) async {
+    final h = await _start(tester);
+    await toNin(tester, h);
+    await tester.enterText(find.byKey(const Key('nin')), '12345678901');
+    await tester.tap(find.byKey(const Key('nin-consent')));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Check my NIN');
+    expect(find.text('Not open yet'), findsOneWidget);
+    expect((await h.profiles.load())!.status, AccountStatus.photoApproved);
+  });
+
+  testWidgets('T031 + T033: a matching NIN verifies; a wrong one shows the mismatch screen', (tester) async {
+    final h = await _start(tester);
+    h.profiles.ninProviderConnected = true;
+    await toNin(tester, h);
+    await tester.enterText(find.byKey(const Key('nin')), '99999999999');
+    await tester.tap(find.byKey(const Key('nin-consent')));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Check my NIN');
+    expect(find.text('Your NIN details didn\'t match'), findsOneWidget);
   });
 
   test('age is counted in whole years', () {

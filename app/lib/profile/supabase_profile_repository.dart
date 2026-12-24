@@ -68,4 +68,20 @@ class SupabaseProfileRepository implements ProfileRepository {
   @override
   Future<void> submitForReview(String photoPath) =>
       _client.rpc('submit_profile_for_review', params: {'p_photo_path': photoPath});
+
+  @override
+  Future<String> submitNin(String nin) async {
+    try {
+      final r = await _client.functions.invoke('verify-nin', body: {'nin': nin, 'consent': true});
+      final data = r.data;
+      if (data is Map && data['result'] is String) return data['result'] as String;
+      return 'not_available';
+    } on FunctionException catch (e) {
+      // The verify-nin function is added with the NIN provider (T032). Until then the call finds nothing.
+      if (e.status == 404) return 'not_available';
+      final details = e.details;
+      if (details is Map && details['result'] is String) return details['result'] as String;
+      rethrow;
+    }
+  }
 }

@@ -156,4 +156,59 @@ void main() {
     await tester.tap(find.byKey(const Key('tab-log')));
     await _shot(tester, '17-admin-log');
   }, skip: !_enabled);
+
+  testWidgets('preview nin', (tester) async {
+    await tester.runAsync(_loadFonts);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final auth = InMemoryAuthRepository();
+    final profiles = InMemoryProfileRepository(auth, today: DateTime(2026, 12, 20));
+    final png = File('/mnt/project-files/joina/designs/2-home.jpg').readAsBytesSync();
+    await tester.pumpWidget(RepaintBoundary(
+      child: ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(auth),
+          profileRepositoryProvider.overrideWithValue(profiles),
+          photoPickerProvider.overrideWithValue(({required bool camera}) async => PickedPhoto('me.jpg', Uint8List.fromList(png))),
+          birthDatePickerProvider.overrideWithValue((context, current) async => DateTime(1995, 3, 12)),
+        ],
+        child: const JoinaApp(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New to Joina? Create an account'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('name')), 'Ada Okafor');
+    await tester.enterText(find.byKey(const Key('email')), 'ada@example.com');
+    await tester.enterText(find.byKey(const Key('password')), 'joina2026');
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('code')), '123456');
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('phone')), '0803 123 4567');
+    await tester.tap(find.widgetWithText(FilledButton, 'Send code'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('code')), '123456');
+    await tester.tap(find.widgetWithText(FilledButton, 'Verify phone'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dob')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Female'));
+    await tester.ensureVisible(find.byKey(const Key('take-photo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('take-photo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Send for review'));
+    await tester.pumpAndSettle();
+    profiles.setStatus(AccountStatus.photoApproved);
+    await tester.tap(find.byKey(const Key('check-status')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('nin')), '12345678901');
+    await tester.tap(find.byKey(const Key('nin-consent')));
+    await _shot(tester, '18-nin');
+    await tester.tap(find.widgetWithText(FilledButton, 'Check my NIN'));
+    await _shot(tester, '19-nin-not-open');
+  }, skip: !_enabled);
 }

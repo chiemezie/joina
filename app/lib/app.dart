@@ -12,6 +12,7 @@ import 'screens/auth/log_in_screen.dart';
 import 'screens/auth/sign_up_screen.dart';
 import 'screens/auth/verify_email_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/onboarding/nin_screen.dart';
 import 'screens/onboarding/onboarding_steps.dart';
 import 'screens/onboarding/phone_screen.dart';
 import 'screens/onboarding/profile_screen.dart';
@@ -61,6 +62,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/onboarding/phone', builder: (context, state) => const PhoneScreen()),
       GoRoute(path: '/onboarding/profile', builder: (context, state) => const ProfileScreen()),
       GoRoute(path: '/onboarding/pending', builder: (context, state) => const PendingScreen()),
+      GoRoute(path: '/onboarding/nin', builder: (context, state) => const NinScreen()),
       GoRoute(path: '/onboarding/identity', builder: (context, state) => const IdentityScreen()),
       GoRoute(path: '/suspended', builder: (context, state) => const SuspendedScreen()),
       GoRoute(path: '/admin', builder: (context, state) => const ReviewQueueScreen()),
