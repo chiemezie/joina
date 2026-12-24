@@ -6,6 +6,10 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Joina uses the camera for your profile photo, so other riders can see who they are travelling with.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Joina lets you choose your profile photo from your photos.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Joina</string>
 	<key>CFBundleExecutable</key>

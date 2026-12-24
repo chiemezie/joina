@@ -29,11 +29,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // Test builds are signed with the key from the ANDROID_TEST_KEYSTORE secret when the pipeline has it,
+    // so each build updates the last one on a phone. Without it they use a throwaway debug key, and
+    // testers uninstall before installing a newer build. Play Store uploads will use a separate upload key.
+    val testKeystore = file("internal-testing.jks")
+    signingConfigs {
+        if (testKeystore.exists()) {
+            create("internalTesting") {
+                storeFile = testKeystore
+                storePassword = System.getenv("ANDROID_TEST_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_TEST_KEY_ALIAS") ?: "joina-internal"
+                keyPassword = System.getenv("ANDROID_TEST_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (testKeystore.exists()) signingConfigs.getByName("internalTesting")
+            else signingConfigs.getByName("debug")
         }
     }
 }
