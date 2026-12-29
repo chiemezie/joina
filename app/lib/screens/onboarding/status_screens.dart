@@ -64,9 +64,9 @@ class IdentityScreen extends ConsumerWidget {
           NoticeKind.warning,
         ),
       AccountStatus.ninFailed => (
-          'Your NIN details didn\'t match',
-          'The name, date of birth or gender on your NIN record didn\'t match your profile. '
-              'The Joina team will contact you about trying again.',
+          'We couldn\'t confirm your NIN',
+          'Either no NIN record was found for that number, or the name, date of birth or gender on it '
+              'didn\'t match your profile. The Joina team will contact you about trying again.',
           NoticeKind.error,
         ),
       _ => (

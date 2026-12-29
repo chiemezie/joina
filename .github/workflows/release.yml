@@ -32,6 +32,7 @@ jobs:
         run: |
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
           supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
+          supabase functions deploy verify-nin --project-ref "$SUPABASE_PROJECT_REF" --use-api
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}

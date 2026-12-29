@@ -77,7 +77,7 @@ class SupabaseProfileRepository implements ProfileRepository {
       if (data is Map && data['result'] is String) return data['result'] as String;
       return 'not_available';
     } on FunctionException catch (e) {
-      // The verify-nin function is added with the NIN provider (T032). Until then the call finds nothing.
+      // Before the verify-nin function is deployed the call finds nothing.
       if (e.status == 404) return 'not_available';
       final details = e.details;
       if (details is Map && details['result'] is String) return details['result'] as String;

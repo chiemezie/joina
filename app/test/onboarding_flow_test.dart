@@ -212,7 +212,7 @@ void main() {
     await tester.tap(find.byKey(const Key('nin-consent')));
     await tester.pumpAndSettle();
     await _tap(tester, 'Check my NIN');
-    expect(find.text('Your NIN details didn\'t match'), findsOneWidget);
+    expect(find.text('We couldn\'t confirm your NIN'), findsOneWidget);
   });
 
   test('age is counted in whole years', () {

@@ -34,6 +34,19 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash scripts/test_database.sh
 
+  functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check and test the Edge Functions
+        working-directory: supabase/functions/verify-nin
+        run: |
+          deno check index.ts
+          deno test nin_test.ts
+
   app:
     runs-on: ubuntu-latest
     defaults:
@@ -51,7 +64,7 @@ jobs:
 
   deploy-test:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [database, app]
+    needs: [database, functions, app]
     runs-on: ubuntu-latest
     environment: test
     env:
@@ -77,6 +90,8 @@ jobs:
           supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
           # Sign-in settings from supabase/config.jsonc: email codes, password rules (T014, T015).
           supabase config push --yes
+          # The NIN check (T032). Its Dojah keys and NIN_HASH_KEY are Supabase secrets, set in the dashboard.
+          supabase functions deploy verify-nin --project-ref "$SUPABASE_PROJECT_REF" --use-api
 
       - uses: subosito/flutter-action@v2
         with:

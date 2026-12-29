@@ -468,4 +468,67 @@ select pg_temp.check(public.verify_phone('555555') = 'too_many_attempts', 'phone
 select pg_temp.check(public.verify_phone('123456') = 'locked', 'phone: even the right code waits out the lock');
 reset role;
 
+-- NIN check with the provider (T032-T034)
+insert into t select 'nin_user', pg_temp.make_user('John Musa', 'male', 30, 'photo_approved');
+update public.profiles set date_of_birth = '1982-01-01' where id = (select v from t where k = 'nin_user');
+grant all on t to service_role;
+select pg_temp.as_user((select v from t where k = 'nin_user'));
+set local role authenticated;
+select pg_temp.check(public.start_nin_check() = 'ok', 'nin: a photo-approved user can start the check');
+do $$
+begin
+  perform public.end_nin_check_without_result(auth.uid(), 'provider_error', 'dojah', now());
+  raise exception 'FAILED: a user could end their own NIN check';
+exception when insufficient_privilege then
+  raise notice 'pass: nin: users cannot end a check themselves';
+end $$;
+reset role;
+set local role service_role;
+select pg_temp.check(public.end_nin_check_without_result((select v from t where k = 'nin_user'), 'provider_error', 'dojah', now()) = 'error', 'nin: a provider error gives the check back');
+reset role;
+select pg_temp.check((select status::text || ' ' || nin_checks_used from public.profiles where id = (select v from t where k = 'nin_user')) = 'photo_approved 0',
+  'nin: after a provider error the user is back at the NIN step with the check unused');
+select pg_temp.as_user((select v from t where k = 'nin_user'));
+set local role authenticated;
+select pg_temp.check(public.start_nin_check() = 'ok', 'nin: the user can try again after a provider error');
+reset role;
+set local role service_role;
+select pg_temp.check(public.record_nin_result((select v from t where k = 'nin_user'), 'dojah', null, 'hash-john', now(),
+  'John Doe Musa', '1982-01-01', 'male') = 'verified', 'nin: Dojah''s sample record (extra middle name) verifies a matching profile');
+reset role;
+select pg_temp.check((select status from public.profiles where id = (select v from t where k = 'nin_user')) = 'verified', 'nin: the matching user is verified');
+
+insert into t select 'nin_user2', pg_temp.make_user('Sade Ola', 'female', 30, 'photo_approved');
+select pg_temp.as_user((select v from t where k = 'nin_user2'));
+set local role authenticated;
+select pg_temp.check(public.start_nin_check() = 'ok', 'nin: second user starts the check');
+reset role;
+set local role service_role;
+select pg_temp.check(public.end_nin_check_without_result((select v from t where k = 'nin_user2'), 'nin_not_found', 'dojah', now()) = 'nin_not_found',
+  'nin: a number Dojah has no record of is recorded');
+reset role;
+select pg_temp.check((select status::text || ' ' || nin_checks_used from public.profiles where id = (select v from t where k = 'nin_user2')) = 'nin_failed 1',
+  'nin: a number not found uses the check');
+select pg_temp.as_user((select v from t where k = 'nin_user2'));
+set local role authenticated;
+do $$
+begin
+  perform public.start_nin_check();
+  raise exception 'FAILED: a second check was allowed';
+exception when others then
+  if sqlerrm not like '%nin_check_limit_reached%' then raise; end if;
+  raise notice 'pass: nin: no second check without the team''s say-so';
+end $$;
+reset role;
+set local role service_role;
+do $$
+begin
+  perform public.end_nin_check_without_result((select v from t where k = 'nin_user2'), 'provider_error', 'dojah', now());
+  raise exception 'FAILED: ended a check that was not running';
+exception when others then
+  if sqlerrm not like '%profile_not_awaiting_nin%' then raise; end if;
+  raise notice 'pass: nin: only a running check can be ended';
+end $$;
+reset role;
+
 rollback;
