@@ -531,4 +531,15 @@ exception when others then
 end $$;
 reset role;
 
+insert into t select 'nin_noname', pg_temp.make_user('Nameless', 'male', 30, 'photo_approved');
+update public.profiles set full_name = '', date_of_birth = '1982-01-01' where id = (select v from t where k = 'nin_noname');
+select pg_temp.as_user((select v from t where k = 'nin_noname'));
+set local role authenticated;
+select public.start_nin_check();
+reset role;
+set local role service_role;
+select pg_temp.check(public.record_nin_result((select v from t where k = 'nin_noname'), 'dojah', null, 'hash-noname', now(),
+  'John Doe Musa', '1982-01-01', 'male') = 'name_mismatch', 'nin: a profile with no name never matches');
+reset role;
+
 rollback;
