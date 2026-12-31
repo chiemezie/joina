@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../auth/auth_providers.dart';
 import '../../auth/validators.dart';
 import '../../widgets/ui.dart';
+import '../admin/admin_routes.dart';
 import 'auth_widgets.dart';
 import 'social_sign_in.dart';
 
@@ -52,9 +53,18 @@ class _LogInScreenState extends ConsumerState<LogInScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The website is for the Joina team only (T100): no sign-up there.
+    final teamWebsite = ref.watch(teamWebsiteProvider);
     return AuthPage(
       title: 'Log in',
       children: [
+        if (teamWebsite) ...[
+          const Notice(
+            'This website is for the Joina team. To ride with Joina, use the Joina app on your phone.',
+            key: Key('team-only'),
+          ),
+          const SizedBox(height: 20),
+        ],
         if (ref.watch(emailLinkFailedProvider)) ...[
           const Notice(
             'That email link has expired or was already used. To reset your password, tap '
@@ -97,10 +107,11 @@ class _LogInScreenState extends ConsumerState<LogInScreen> {
           onPressed: () => context.go(Uri(path: '/forgot-password', queryParameters: {'email': _email.text.trim()}).toString()),
           child: const Text('Forgot your password?'),
         ),
-        TextButton(
-          onPressed: () => context.go('/signup'),
-          child: const Text('New to Joina? Create an account'),
-        ),
+        if (!teamWebsite)
+          TextButton(
+            onPressed: () => context.go('/signup'),
+            child: const Text('New to Joina? Create an account'),
+          ),
       ],
     );
   }

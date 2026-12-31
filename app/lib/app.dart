@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,27 +19,30 @@ import 'screens/onboarding/onboarding_steps.dart';
 import 'screens/onboarding/phone_screen.dart';
 import 'screens/onboarding/profile_screen.dart';
 import 'screens/onboarding/status_screens.dart';
+import 'screens/use_the_app_screen.dart';
 import 'theme/app_theme.dart';
 
 /// Pages for people who are not signed in.
 const _publicPaths = {'/login', '/signup', '/verify-email', '/forgot-password', '/under-18'};
 
-/// The admin pages, on the website only (T100). Reviewing photos and people's details is staff
-/// work done on a computer, and the phone apps that go to the stores carry only what riders use:
-/// the admin screens are not built into them at all. On a phone an admin's account behaves like
-/// any rider's.
-final adminRoutesProvider = Provider<List<RouteBase>>((ref) => kIsWeb ? adminRoutes() : const []);
+/// The ones the website does not have: accounts are created in the phone apps.
+const _riderOnlyPublicPaths = {'/signup', '/under-18'};
 
 final routerProvider = Provider<GoRouter>((ref) {
   final session = ref.watch(sessionProvider);
+  // The website has the admin pages and is for the Joina team only; the phone apps are for
+  // riders and have no admin pages (T100).
   final adminRoutes = ref.watch(adminRoutesProvider);
-  final adminPages = adminRoutes.isNotEmpty;
+  final adminPages = ref.watch(teamWebsiteProvider);
   final router = GoRouter(
     initialLocation: '/',
     refreshListenable: session,
     redirect: (context, state) {
       final loc = state.matchedLocation;
-      if (session.user == null) return _publicPaths.contains(loc) ? null : '/login';
+      if (session.user == null) {
+        if (adminPages && _riderOnlyPublicPaths.contains(loc)) return '/login';
+        return _publicPaths.contains(loc) ? null : '/login';
+      }
       final profile = session.profile;
       if (profile == null) return loc == '/loading' ? null : '/loading';
       // Password reset (T014): after the reset code or link, only the new-password page opens,
@@ -61,6 +63,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           break;
       }
       if (newPassword) return loc == '/new-password' ? null : '/new-password';
+      // A rider on the website: it has nothing for them, so point them to the app.
+      if (adminPages) return loc == '/use-the-app' ? null : '/use-the-app';
       // An account made with Google or Apple confirms its name once, before the phone step.
       if (profile.status == AccountStatus.emailVerified && !profile.nameConfirmed) {
         return loc == '/onboarding/name' ? null : '/onboarding/name';
@@ -91,6 +95,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/onboarding/nin', builder: (context, state) => const NinScreen()),
       GoRoute(path: '/onboarding/identity', builder: (context, state) => const IdentityScreen()),
       GoRoute(path: '/suspended', builder: (context, state) => const SuspendedScreen()),
+      GoRoute(path: '/use-the-app', builder: (context, state) => const UseTheAppScreen()),
       // The authenticator step, also used on a phone when an admin resets their password.
       GoRoute(path: '/admin/second-step', builder: (context, state) => const AdminSecondStepScreen()),
       ...adminRoutes,

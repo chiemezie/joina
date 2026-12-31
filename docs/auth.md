@@ -21,7 +21,7 @@ The rules behind it:
 - Entering the code signs the person in, but nothing except "Choose a new password" opens until the password is saved. "Cancel and log out" is the only other way off the page. This is remembered on the device, so closing the app in the middle doesn't skip it.
 - If the new password is refused (too weak, or the same as the old one) the person stays on the page with the reason.
 - An admin is asked for the authenticator code between steps 2 and 3. Supabase refuses to change the password of an account with an authenticator until that code is entered.
-- A reset **link** (what Supabase's built-in email carries until T010) opens the website already signed in, and the website takes the person to the same "Choose a new password" page. On a phone they then go back to the app and log in with the new password.
+- A reset **link** (what Supabase's built-in email carries until T010) opens the website already signed in, and the website takes the person to the same "Choose a new password" page. The website is for the Joina team only (T100), so after the new password a rider sees "Joina is on your phone" there, goes back to the app and logs in with the new password.
 - An ordinary log-in, or logging out, ends an unfinished reset.
 
 ## Continue with Google and Apple
@@ -94,7 +94,7 @@ On iPhone, Google's sheet comes back to the app through an address made from the
 Supabase's built-in email sender, used until Joina has its own (T010, which needs the domain from T009):
 
 - only delivers to members of the Supabase organisation, and only a few emails an hour;
-- can't have its emails changed on the free plan, so both emails carry Supabase's standard link instead of a code. Tapping the confirmation link confirms the email; the person then logs in. Tapping the reset link opens "Choose a new password" on the website. Both code screens say this.
+- can't have its emails changed on the free plan, so both emails carry Supabase's standard link instead of a code. Tapping the confirmation link confirms the email and opens the website, which tells a rider to open the app; the person then logs in there. Tapping the reset link opens "Choose a new password" on the website. Both code screens say this.
 - no "your password was changed" email yet.
 
 When T010 is done: add the SMTP settings, uncomment the `template` and `notification` blocks in `supabase/config.jsonc`, and the pipeline switches both emails to codes and turns on the "password changed" email.

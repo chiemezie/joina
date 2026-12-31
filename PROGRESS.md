@@ -2,19 +2,23 @@
 
 Newest entry first. Claude Code adds an entry at the end of each working session (see CLAUDE.md).
 
-## 31 Dec 2026 - Admin pages are on the website only
+## 31 Dec 2026 - Website for admins only, phone apps for riders (T100)
 
 Done:
-- The phone apps no longer have the admin pages (T100, the phone half). The admin screens are not
-  built into the phone apps at all, and on a phone an admin's account behaves like any rider's:
-  no authenticator step, and the rider screens. The website is unchanged for admins. Tests added.
+- T100 is done on both sides, in line with the 30 Dec decision (no rider web app).
+- The website is for the Joina team only. It has no sign-up, the Log in page says who it is for,
+  and a rider who logs in there is told to open the app on their phone. Admins are unchanged:
+  email, password, authenticator code, then the review pages.
+- The phone apps have no admin pages. The admin screens are not built into them at all, and on a
+  phone an admin's account behaves like any rider's: no authenticator step, the rider screens.
+- Because the website has no sign-up, a new admin makes their account in the phone app first and
+  is then added as an admin (docs/admin.md).
 - New Android test build: version 0.1.0, build 5, on Chiemezie's phone. The website and the
-  iPhone simulator build still build. App tests pass.
+  iPhone simulator build still build. App tests pass, with new tests for both sides.
 
 Next:
-- The other half of T100: the website still lets riders sign up and use it. It should serve
-  admins only and point everyone else to the phone apps.
-- Decide: should the database stop an admin approving their own rider profile?
+- Decide: should the database stop an admin approving their own rider profile? An admin can now
+  also be a rider on the phone with the same account.
 - NIN in profile submission and the admin "Run NIN check" button (T031, T087).
 - iPhone set-up and testing are being left until later, to be done all at once (Chiemezie's
   decision). The iPhone app keeps being built on the simulator in the meantime.

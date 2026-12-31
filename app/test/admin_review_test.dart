@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:joina/admin/admin_repository.dart';
+import 'package:joina/admin/in_memory_admin_repository.dart';
 import 'package:joina/app.dart';
 import 'package:joina/auth/auth_providers.dart';
 import 'package:joina/auth/in_memory_auth_repository.dart';
@@ -39,26 +41,50 @@ Future<void> _logOut(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Ada signs up and sends her profile for review, then logs out.
-/// [website] false runs the app as a phone app, which has no admin pages (T100).
-Future<InMemoryProfileRepository> _start(WidgetTester tester, {bool website = true}) async {
+/// One Joina, opened either as the phone app (riders) or as the website (the Joina team), the
+/// way it is in real life (T100). Both share the same accounts.
+class _Joina {
+  _Joina() {
+    profiles = InMemoryProfileRepository(auth, today: DateTime(2026, 12, 20));
+    admin = InMemoryAdminRepository(auth, profiles);
+  }
+
+  final auth = InMemoryAuthRepository();
+  late final InMemoryProfileRepository profiles;
+  late final InMemoryAdminRepository admin;
+
+  Future<void> _open(WidgetTester tester, {required bool website}) async {
+    await tester.pumpWidget(ProviderScope(
+      key: UniqueKey(),
+      overrides: [
+        if (website) adminRoutesProvider.overrideWithValue(adminRoutes()),
+        authRepositoryProvider.overrideWithValue(auth),
+        profileRepositoryProvider.overrideWithValue(profiles),
+        adminRepositoryProvider.overrideWithValue(admin),
+        photoPickerProvider
+            .overrideWithValue(({required bool camera}) async => PickedPhoto('me.jpg', Uint8List.fromList(List.filled(2000, 1)))),
+        birthDatePickerProvider.overrideWithValue((context, current) async => DateTime(1995, 3, 12)),
+      ],
+      child: const JoinaApp(),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openPhoneApp(WidgetTester tester) => _open(tester, website: false);
+  Future<void> openWebsite(WidgetTester tester) => _open(tester, website: true);
+
+  GoRouter router(WidgetTester tester) =>
+      ProviderScope.containerOf(tester.element(find.byType(JoinaApp))).read(routerProvider);
+}
+
+/// On the phone app, Ada signs up and sends her profile for review, then logs out.
+Future<_Joina> _start(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1000, 2200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final auth = InMemoryAuthRepository();
-  final profiles = InMemoryProfileRepository(auth, today: DateTime(2026, 12, 20));
-  await tester.pumpWidget(ProviderScope(
-    overrides: [
-      if (website) adminRoutesProvider.overrideWithValue(adminRoutes()),
-      authRepositoryProvider.overrideWithValue(auth),
-      profileRepositoryProvider.overrideWithValue(profiles),
-      photoPickerProvider
-          .overrideWithValue(({required bool camera}) async => PickedPhoto('me.jpg', Uint8List.fromList(List.filled(2000, 1)))),
-      birthDatePickerProvider.overrideWithValue((context, current) async => DateTime(1995, 3, 12)),
-    ],
-    child: const JoinaApp(),
-  ));
-  await tester.pumpAndSettle();
+  final joina = _Joina();
+  addTearDown(joina.admin.dispose);
+  await joina.openPhoneApp(tester);
   await _signUp(tester, 'Ada Okafor', 'ada@example.com');
   await tester.enterText(find.byKey(const Key('phone')), '0803 123 4567');
   await _tap(tester, 'Send code');
@@ -73,12 +99,16 @@ Future<InMemoryProfileRepository> _start(WidgetTester tester, {bool website = tr
   await _tap(tester, 'Send for review');
   expect(find.textContaining('checking your profile'), findsOneWidget);
   await _logOut(tester);
-  return profiles;
+  return joina;
 }
 
-/// The admin signs up and sets up the authenticator app.
-Future<void> _adminIn(WidgetTester tester) async {
+/// The admin makes their account on the phone app, as everyone does, then logs in on the website
+/// and sets up the authenticator app.
+Future<void> _adminIn(WidgetTester tester, _Joina joina) async {
   await _signUp(tester, 'Joina Admin', 'admin@joina.test');
+  await _logOut(tester);
+  await joina.openWebsite(tester);
+  await _logIn(tester, 'admin@joina.test');
   expect(find.text('Protect your admin account'), findsOneWidget);
   expect(find.byKey(const Key('qr')), findsOneWidget);
   await tester.enterText(find.byKey(const Key('admin-code')), '654321');
@@ -91,8 +121,8 @@ Future<void> _adminIn(WidgetTester tester) async {
 
 void main() {
   testWidgets('T026-T028: admin sets up the second step, sees Ada in the queue and rejects with a reason', (tester) async {
-    final profiles = await _start(tester);
-    await _adminIn(tester);
+    final joina = await _start(tester);
+    await _adminIn(tester, joina);
     expect(find.text('1 waiting, oldest first. Open one to approve or reject the photo.'), findsOneWidget);
     expect(find.text('Ada Okafor'), findsOneWidget);
     expect(find.textContaining('Female'), findsOneWidget);
@@ -113,20 +143,21 @@ void main() {
     await tester.tap(find.byKey(const Key('confirm-reject')));
     await tester.pumpAndSettle();
     expect(find.text('Nothing waiting right now.'), findsOneWidget);
-    expect(profiles.pendingReview(), isEmpty);
+    expect(joina.profiles.pendingReview(), isEmpty);
     await tester.pump(const Duration(seconds: 5)); // let the message close
     await tester.pumpAndSettle();
 
-    // Ada sees the reason and can upload a new photo.
+    // Ada sees the reason on her phone and can upload a new photo.
     await _logOut(tester);
+    await joina.openPhoneApp(tester);
     await _logIn(tester, 'ada@example.com');
     expect(find.text(rejectionReasons[1]), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Send for review'), findsOneWidget);
   });
 
   testWidgets('T028: approving moves the user to the NIN step; later sign-ins ask for the code', (tester) async {
-    await _start(tester);
-    await _adminIn(tester);
+    final joina = await _start(tester);
+    await _adminIn(tester, joina);
     await tester.tap(find.text('Ada Okafor'));
     await tester.pumpAndSettle();
     await _tap(tester, 'Approve photo');
@@ -145,14 +176,15 @@ void main() {
     expect(find.byKey(const Key('tab-review')), findsOneWidget);
 
     await _logOut(tester);
+    await joina.openPhoneApp(tester);
     await _logIn(tester, 'ada@example.com');
     expect(find.byKey(const Key('log-out')), findsOneWidget);
     expect(find.byKey(const Key('tab-review')), findsNothing);
   });
 
   testWidgets('T039 + T038: admin finds Ada, suspends and reinstates her, and the audit log shows it', (tester) async {
-    await _start(tester);
-    await _adminIn(tester);
+    final joina = await _start(tester);
+    await _adminIn(tester, joina);
     await tester.tap(find.text('Ada Okafor'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reject')));
@@ -196,13 +228,15 @@ void main() {
     expect(find.text('Reason: Fake profile'), findsOneWidget);
     expect(find.text('Reason: ${rejectionReasons[0]}'), findsOneWidget);
 
-    // Ada now sees the suspended screen.
+    // Ada now sees the suspended screen on her phone.
     await _logOut(tester);
+    await joina.openPhoneApp(tester);
     await _logIn(tester, 'ada@example.com');
     expect(find.text('Your account is on hold'), findsOneWidget);
     await _logOut(tester);
 
     // Reinstated, she is back where she was.
+    await joina.openWebsite(tester);
     await _logIn(tester, 'admin@joina.test');
     await tester.enterText(find.byKey(const Key('admin-code')), '123456');
     await _tap(tester, 'Continue');
@@ -218,11 +252,21 @@ void main() {
     expect(find.text('Photo rejected'), findsOneWidget);
   });
 
-  testWidgets('a normal user cannot open the admin pages', (tester) async {
-    await _start(tester);
+  testWidgets('a normal user cannot open the admin pages, on the phone or on the website', (tester) async {
+    final joina = await _start(tester);
     await _logIn(tester, 'ada@example.com');
     expect(find.byKey(const Key('tab-review')), findsNothing);
     expect(find.textContaining('checking your profile'), findsOneWidget);
+    await _logOut(tester);
+
+    await joina.openWebsite(tester);
+    await _logIn(tester, 'ada@example.com');
+    for (final path in ['/admin', '/admin/people', '/admin/log', '/admin/review/someone']) {
+      joina.router(tester).go(path);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tab-review')), findsNothing, reason: path);
+      expect(find.text('Joina is on your phone'), findsOneWidget, reason: path);
+    }
   });
 
   test('profile model status list matches the database', () {
@@ -231,8 +275,8 @@ void main() {
 
   testWidgets('T014 + T026: an admin resetting a password enters the authenticator code before the new password',
       (tester) async {
-    await _start(tester);
-    await _adminIn(tester);
+    final joina = await _start(tester);
+    await _adminIn(tester, joina);
     await _logOut(tester);
 
     await tester.enterText(find.byKey(const Key('email')), 'admin@joina.test');
@@ -261,16 +305,15 @@ void main() {
 
   group('T100: the phone apps have no admin pages', () {
     testWidgets('an admin on the phone is a rider: no authenticator step and no admin pages', (tester) async {
-      await _start(tester, website: false);
+      final joina = await _start(tester);
       await _signUp(tester, 'Joina Admin', 'admin@joina.test');
       expect(find.text('Protect your admin account'), findsNothing);
       expect(find.byKey(const Key('tab-review')), findsNothing);
       expect(find.byKey(const Key('phone')), findsOneWidget, reason: 'the rider\'s phone step');
 
       // Asking for an admin page by its address goes back to the rider's page.
-      final router = ProviderScope.containerOf(tester.element(find.byType(JoinaApp))).read(routerProvider);
       for (final path in ['/admin', '/admin/people', '/admin/log', '/admin/review/someone']) {
-        router.go(path);
+        joina.router(tester).go(path);
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('tab-review')), findsNothing, reason: path);
         expect(find.byKey(const Key('phone')), findsOneWidget, reason: path);
@@ -279,7 +322,7 @@ void main() {
 
     testWidgets('an admin resetting a password on the phone still enters the authenticator code first',
         (tester) async {
-      await _start(tester, website: false);
+      await _start(tester);
       await _signUp(tester, 'Joina Admin', 'admin@joina.test');
       await _logOut(tester);
 
@@ -304,11 +347,60 @@ void main() {
       expect(find.byKey(const Key('tab-review')), findsNothing);
       expect(find.byKey(const Key('phone')), findsOneWidget);
     });
+  });
 
-    testWidgets('the website still takes an admin to the admin pages', (tester) async {
-      await _start(tester);
-      await _adminIn(tester);
-      expect(find.byKey(const Key('tab-review')), findsOneWidget);
+  group('T100: the website is for the Joina team only', () {
+    testWidgets('no sign-up on the website, and it says who the website is for', (tester) async {
+      final joina = await _start(tester);
+      expect(find.text('New to Joina? Create an account'), findsOneWidget, reason: 'the phone app has sign-up');
+      expect(find.byKey(const Key('team-only')), findsNothing);
+
+      await joina.openWebsite(tester);
+      expect(find.text('Log in'), findsWidgets);
+      expect(find.text('New to Joina? Create an account'), findsNothing);
+      expect(find.byKey(const Key('team-only')), findsOneWidget);
+      expect(find.text('Forgot your password?'), findsOneWidget, reason: 'admins can still reset');
+
+      // The sign-up page's address goes back to Log in.
+      joina.router(tester).go('/signup');
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, 'Create account'), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
+    });
+
+    testWidgets('a rider who logs in on the website is pointed to the app, whatever their status', (tester) async {
+      final joina = await _start(tester);
+      await joina.openWebsite(tester);
+      await _logIn(tester, 'ada@example.com');
+      expect(find.text('Joina is on your phone'), findsOneWidget);
+      expect(find.textContaining('checking your profile'), findsNothing);
+
+      // No rider page opens by its address either.
+      for (final path in ['/', '/onboarding/phone', '/onboarding/profile', '/onboarding/pending']) {
+        joina.router(tester).go(path);
+        await tester.pumpAndSettle();
+        expect(find.text('Joina is on your phone'), findsOneWidget, reason: path);
+      }
+
+      await _logOut(tester);
+      expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
+    });
+
+    testWidgets('a rider resetting a password on the website can finish, then is pointed to the app', (tester) async {
+      final joina = await _start(tester);
+      await joina.openWebsite(tester);
+      await tester.enterText(find.byKey(const Key('email')), 'ada@example.com');
+      await tester.tap(find.text('Forgot your password?'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Send code');
+      await tester.enterText(find.byKey(const Key('code')), '123456');
+      await _tap(tester, 'Continue');
+      expect(find.text('Choose a new password'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('password')), 'adasnew2027');
+      await _tap(tester, 'Save password');
+      expect(find.text('Password changed'), findsOneWidget);
+      await _tap(tester, 'Continue');
+      expect(find.text('Joina is on your phone'), findsOneWidget);
     });
   });
 }

@@ -9,7 +9,16 @@ admin's account behaves like any rider's: no authenticator step, and the rider s
 reviewing is staff work done on a computer, the website can change without a new app build, and
 what goes to the app stores should carry only what riders use. The one admin thing left on a
 phone is the authenticator step during a password reset, because Supabase refuses an admin's new
-password without it. In code: `adminRoutesProvider` in `app/lib/app.dart`.
+password without it.
+
+The website is for the Joina team only (T100). It has no sign-up: everyone, admins included, makes
+their account in the phone app, and an admin is then added with the SQL below. The Log in page
+says who the website is for. A rider who logs in there sees "Joina is on your phone" and a Log out
+button, whatever their status, and no rider page opens. Forgot password still works on the
+website, so an admin can reset there.
+
+In code: `adminRoutesProvider` and `teamWebsiteProvider` in
+`app/lib/screens/admin/admin_routes.dart`, used by the router in `app/lib/app.dart`.
 
 ## Who can be an admin (T026)
 
