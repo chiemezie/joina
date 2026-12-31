@@ -63,7 +63,13 @@ class NativeIdentityProviders implements IdentityProviders {
 
   Future<IdentityToken?> _google() async {
     try {
-      await _prepareGoogle();
+      try {
+        await _prepareGoogle();
+      } catch (_) {
+        // Don't keep a failed set-up: the next tap starts again.
+        _googleReady = null;
+        rethrow;
+      }
       final account = await GoogleSignIn.instance.authenticate();
       final idToken = account.authentication.idToken;
       if (idToken == null) throw const AuthFailure('Google didn\'t finish signing you in. Please try again.');
