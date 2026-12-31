@@ -34,8 +34,10 @@ declare
   steps public.account_status[] := array['email_verified','phone_verified','pending_review','photo_approved','nin_submitted','verified']::public.account_status[];
   s public.account_status;
 begin
-  insert into auth.users (id, email, phone, raw_user_meta_data)
-  values (uid, lower(replace(p_name, ' ', '.')) || '@test.joina', '+2348000000000', jsonb_build_object('full_name', p_name));
+  -- As Supabase records an email sign-up.
+  insert into auth.users (id, email, phone, raw_user_meta_data, raw_app_meta_data)
+  values (uid, lower(replace(p_name, ' ', '.')) || '@test.joina', '+2348000000000', jsonb_build_object('full_name', p_name),
+          '{"provider": "email", "providers": ["email"]}');
   update public.profiles
      set date_of_birth = (current_date - make_interval(years => p_age) - interval '10 days')::date,
          gender = p_gender
@@ -540,6 +542,81 @@ reset role;
 set local role service_role;
 select pg_temp.check(public.record_nin_result((select v from t where k = 'nin_noname'), 'dojah', null, 'hash-noname', now(),
   'John Doe Musa', '1982-01-01', 'male') = 'name_mismatch', 'nin: a profile with no name never matches');
+reset role;
+
+-- Google and Apple sign-in: the name is confirmed once, by the person (T014)
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data, raw_app_meta_data) values
+  ('00000000-0000-4000-8000-00000000a001', 'typed@test.joina', null, '{"full_name": "Typed Name"}', '{"provider": "email", "providers": ["email"]}'),
+  ('00000000-0000-4000-8000-00000000a002', 'google@test.joina', now(), '{"full_name": "Gee Mail"}', '{"provider": "google", "providers": ["google"]}'),
+  ('00000000-0000-4000-8000-00000000a003', 'apple@test.joina', now(), '{}', '{"provider": "apple", "providers": ["apple"]}');
+select pg_temp.check((select name_confirmed_at is not null from public.profiles where id = '00000000-0000-4000-8000-00000000a001'),
+  'name: an email sign-up typed the name, so it is confirmed');
+select pg_temp.check((select name_confirmed_at is null and status = 'email_verified' and full_name = 'Gee Mail'
+  from public.profiles where id = '00000000-0000-4000-8000-00000000a002'),
+  'name: a Google sign-up starts past the email step, with Google''s name unconfirmed');
+select pg_temp.check((select name_confirmed_at is null and status = 'email_verified' and full_name = ''
+  from public.profiles where id = '00000000-0000-4000-8000-00000000a003'),
+  'name: an Apple sign-up starts with no name');
+
+select pg_temp.as_user('00000000-0000-4000-8000-00000000a003');
+set local role authenticated;
+select pg_temp.check(public.confirm_my_name('  Madonna ') = 'invalid_name', 'name: one word is not a full name');
+select pg_temp.check(public.confirm_my_name('  Ada   Ngozi  Okafor ') = 'ok', 'name: the person confirms their name');
+select pg_temp.check((select full_name = 'Ada Ngozi Okafor' and name_confirmed_at is not null from public.profiles
+  where id = '00000000-0000-4000-8000-00000000a003'), 'name: saved tidied, and marked confirmed');
+select pg_temp.check(public.confirm_my_name('Someone Else') = 'already_confirmed', 'name: it can be confirmed only once');
+reset role;
+select pg_temp.check((select full_name from public.profiles where id = '00000000-0000-4000-8000-00000000a003') = 'Ada Ngozi Okafor',
+  'name: a second try changes nothing');
+
+select pg_temp.as_user('00000000-0000-4000-8000-00000000a001');
+set local role authenticated;
+select pg_temp.check(public.confirm_my_name('Changed Name') = 'already_confirmed', 'name: an email sign-up cannot use it to change their name');
+reset role;
+
+-- Google is added to an email sign-up that never confirmed its email: the typed name is not trusted.
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data, raw_app_meta_data) values
+  ('00000000-0000-4000-8000-00000000a004', 'victim@test.joina', null, '{"full_name": "Wrong Person"}', '{"provider": "email", "providers": ["email"]}');
+update auth.users set email_confirmed_at = now(), raw_app_meta_data = '{"provider": "email", "providers": ["google"]}'
+  where id = '00000000-0000-4000-8000-00000000a004';
+select pg_temp.check((select name_confirmed_at is null and status = 'email_verified' from public.profiles
+  where id = '00000000-0000-4000-8000-00000000a004'), 'name: adding Google before the phone step asks for the name again');
+-- The same two changes the other way round.
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data, raw_app_meta_data) values
+  ('00000000-0000-4000-8000-00000000a005', 'victim2@test.joina', null, '{"full_name": "Wrong Person"}', '{"provider": "email", "providers": ["email"]}');
+update auth.users set raw_app_meta_data = '{"provider": "email", "providers": ["email", "google"]}' where id = '00000000-0000-4000-8000-00000000a005';
+update auth.users set email_confirmed_at = now() where id = '00000000-0000-4000-8000-00000000a005';
+select pg_temp.check((select name_confirmed_at is null and status = 'email_verified' from public.profiles
+  where id = '00000000-0000-4000-8000-00000000a005'), 'name: the same when Supabase records the two changes in the other order');
+
+-- Past the phone step the name is settled: adding Google changes nothing, and the name cannot be confirmed again.
+insert into t select 'name_late', pg_temp.make_user('Late Linker', 'female', 30, 'phone_verified');
+update auth.users set raw_app_meta_data = '{"provider": "email", "providers": ["email", "google"]}' where id = (select v from t where k = 'name_late');
+select pg_temp.check((select name_confirmed_at is not null from public.profiles where id = (select v from t where k = 'name_late')),
+  'name: adding Google after the phone step leaves the name alone');
+update public.profiles set name_confirmed_at = null where id = (select v from t where k = 'name_late');
+select pg_temp.as_user((select v from t where k = 'name_late'));
+set local role authenticated;
+do $$
+begin
+  perform public.confirm_my_name('Another Name');
+  raise exception 'FAILED: a name was changed after the phone step';
+exception when others then
+  if sqlerrm not like '%name_locked_at_status_phone_verified%' then raise; end if;
+  raise notice 'pass: name: it cannot be changed this way after the phone step';
+end $$;
+reset role;
+
+select pg_temp.as_user(null);
+set local role anon;
+do $$
+begin
+  perform public.confirm_my_name('No One Here');
+  raise exception 'FAILED: confirm_my_name ran for someone not signed in';
+exception when others then
+  if sqlerrm not like '%permission denied%' then raise; end if;
+  raise notice 'pass: name: only signed-in people can confirm a name';
+end $$;
 reset role;
 
 rollback;

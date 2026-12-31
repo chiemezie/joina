@@ -387,11 +387,15 @@
     // `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
     // `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
     "external": {
+      // "Continue with Apple" in the iPhone app. The phone shows Apple's own sheet and the app sends
+      // the signed token here, so no secret is needed: Supabase only checks the token was made for
+      // Joina's app id (client_id below, which is public).
       "apple": {
-        "enabled": false,
-        "client_id": "",
-        // DO NOT commit your OAuth provider secret to git. Use environment variable substitution instead:
-        "secret": "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)",
+        // CI switches this on when the APPLE_SIGN_IN variable in GitHub is "true"
+        // (scripts/enable_sign_in_providers.sh). Leave the marker at the end of the line.
+        "enabled": false, // ci:apple
+        "client_id": "ng.joina.joina",
+        "secret": "",
         // Overrides the default auth callback URL derived from auth.external_url.
         "redirect_uri": "",
         // Overrides the default auth provider URL. Used to support self-hosted gitlab, single-tenant Azure,
@@ -400,6 +404,21 @@
         // If enabled, the nonce check will be skipped. Required for local sign in with Google auth.
         "skip_nonce_check": false,
         // If enabled, it will allow the user to successfully authenticate when the provider does not return an email address.
+        "email_optional": false
+      },
+      // "Continue with Google" in the phone apps, the same way: Google's own sheet, then the signed
+      // token comes here. The client ids and the secret are not in this file: CI fills them in from
+      // GitHub (GOOGLE_WEB_CLIENT_ID and GOOGLE_IOS_CLIENT_ID variables, GOOGLE_CLIENT_SECRET secret).
+      "google": {
+        // CI switches this on once GOOGLE_WEB_CLIENT_ID exists in GitHub. Leave the marker.
+        "enabled": false, // ci:google
+        // The web client id first, then the iPhone app's: a token made for either is accepted.
+        "client_id": "env(GOOGLE_CLIENT_IDS)",
+        "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET)",
+        "redirect_uri": "",
+        "url": "",
+        // The app sends a one-off value with every Google sign-in, and it is checked.
+        "skip_nonce_check": false,
         "email_optional": false
       }
     },

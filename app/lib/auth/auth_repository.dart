@@ -9,6 +9,15 @@ class AuthUser {
   final String fullName;
 }
 
+/// The ways in besides email and password.
+enum SignInMethod {
+  google('Google'),
+  apple('Apple');
+
+  const SignInMethod(this.label);
+  final String label;
+}
+
 /// A problem the person can act on, worded for them.
 class AuthFailure implements Exception {
   const AuthFailure(this.message, {this.needsEmailCode = false});
@@ -48,6 +57,16 @@ abstract class AuthRepository {
 
   /// Throws [AuthFailure] with [AuthFailure.needsEmailCode] if the email is not confirmed yet.
   Future<void> logIn({required String email, required String password});
+
+  /// "Continue with Google / Apple": the methods to offer on this device. Empty on the website,
+  /// and in builds without the settings for them.
+  Set<SignInMethod> get signInMethods;
+
+  /// Opens Google's or Apple's own account sheet and signs the person in, creating the account
+  /// the first time. No password and no email code: Google or Apple has already confirmed the
+  /// email. An email that already has a Joina account signs into that same account.
+  /// Returns false when the person closed the sheet.
+  Future<bool> signInWith(SignInMethod method);
 
   Future<void> logOut();
 

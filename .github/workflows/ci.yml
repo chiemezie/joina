@@ -76,6 +76,11 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       PAGES_PROJECT: joina-test
+      # "Continue with Google / Apple" (docs/auth.md). Empty until they are set up, which leaves them off.
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+      GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
+      SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      APPLE_SIGN_IN: ${{ vars.APPLE_SIGN_IN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -88,7 +93,10 @@ jobs:
         run: |
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
           supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
-          # Sign-in settings from supabase/config.jsonc: email codes, password rules (T014, T015).
+          # Sign-in settings from supabase/config.jsonc: email codes, password rules (T014, T015),
+          # and Google and Apple sign-in once their settings are in GitHub.
+          export GOOGLE_CLIENT_IDS="$GOOGLE_WEB_CLIENT_ID${GOOGLE_IOS_CLIENT_ID:+,$GOOGLE_IOS_CLIENT_ID}"
+          bash scripts/enable_sign_in_providers.sh
           supabase config push --yes
           # The NIN check (T032). Its Dojah keys and NIN_HASH_KEY are Supabase secrets, set in the dashboard.
           supabase functions deploy verify-nin --use-api --yes

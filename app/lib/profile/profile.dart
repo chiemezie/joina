@@ -38,9 +38,15 @@ class Profile {
     this.dateOfBirth,
     this.gender,
     this.photoRejectionReason,
+    this.nameConfirmed = true,
   });
 
   final AccountStatus status;
+
+  /// False for an account made with Google or Apple until the person has confirmed their name:
+  /// the name then came from Google (often a nickname) or is missing (Apple), and it is checked
+  /// against the NIN later.
+  final bool nameConfirmed;
   final String fullName;
   final String? phone;
   final DateTime? dateOfBirth;
@@ -54,6 +60,10 @@ class Profile {
 abstract class ProfileRepository {
   /// The signed-in person's profile, or null if nobody is signed in.
   Future<Profile?> load();
+
+  /// "Confirm your name", once, for accounts made with Google or Apple.
+  /// Returns ok, invalid_name or already_confirmed.
+  Future<String> confirmName(String fullName);
 
   /// Sends a phone code. Returns sent, invalid_phone, phone_in_use, wait_before_resend, too_many_codes or locked.
   Future<String> startPhoneVerification(String phone);

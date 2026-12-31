@@ -15,7 +15,8 @@ create table auth.users (
   email_confirmed_at timestamptz,
   phone_confirmed_at timestamptz,
   banned_until timestamptz,
-  raw_user_meta_data jsonb default '{}'::jsonb
+  raw_user_meta_data jsonb default '{}'::jsonb,
+  raw_app_meta_data jsonb default '{}'::jsonb
 );
 create function auth.uid() returns uuid language sql stable as
 $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;

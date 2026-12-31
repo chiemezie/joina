@@ -4,9 +4,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
 import 'auth_repository.dart';
+import 'identity_providers.dart';
 
 class SupabaseAuthRepository implements AuthRepository {
-  SupabaseAuthRepository(this._client, this._prefs) {
+  SupabaseAuthRepository(this._client, this._prefs, [this._identity = const NoIdentityProviders()]) {
     // Supabase replays what happened while the app was starting, so a reset link opened on the
     // website is seen here even though it was handled before this object existed.
     _sub = _auth.onAuthStateChange.listen(_onAuthState, onError: (Object _) {});
@@ -17,6 +18,9 @@ class SupabaseAuthRepository implements AuthRepository {
 
   final SupabaseClient _client;
   final SharedPreferences _prefs;
+
+  /// Google's and Apple's account sheets.
+  final IdentityProviders _identity;
 
   final _controller = StreamController<AuthUser?>.broadcast();
   late final StreamSubscription<AuthState> _sub;
@@ -76,7 +80,43 @@ class SupabaseAuthRepository implements AuthRepository {
       _guard(() => _auth.signInWithPassword(email: email, password: password));
 
   @override
-  Future<void> logOut() => _guard(() => _auth.signOut());
+  Set<SignInMethod> get signInMethods => _identity.available;
+
+  /// Google or Apple shows its own sheet and hands back a signed token; Supabase checks the token
+  /// and signs the person in. The database then starts a new account past the email step, with
+  /// its name still to be confirmed (see the confirm_name migration).
+  @override
+  Future<bool> signInWith(SignInMethod method) async {
+    final token = await _identity.signIn(method);
+    if (token == null) return false;
+    await _guard(
+      () => _auth.signInWithIdToken(
+        provider: switch (method) {
+          SignInMethod.google => OAuthProvider.google,
+          SignInMethod.apple => OAuthProvider.apple,
+        },
+        idToken: token.idToken,
+        nonce: token.rawNonce,
+      ),
+    );
+    // Apple gives the name only the first time, and outside the token, so Supabase never sees
+    // it. Keep it on the account so "Confirm your name" can start from it.
+    final name = token.fullName?.trim() ?? '';
+    if (name.isNotEmpty && (currentUser?.fullName ?? '').isEmpty) {
+      try {
+        await _auth.updateUser(UserAttributes(data: {'full_name': name}));
+      } catch (_) {
+        // The person can still type their name on the next screen.
+      }
+    }
+    return true;
+  }
+
+  @override
+  Future<void> logOut() => _guard(() async {
+    await _identity.signOut();
+    return _auth.signOut();
+  });
 
   /// Until Joina has its own email sender (T010) the email carries Supabase's link, not a code.
   /// The link signs the person in on the website, which takes them to "Choose a new password"
@@ -128,6 +168,10 @@ class SupabaseAuthRepository implements AuthRepository {
         return const AuthFailure('Too many tries. Please wait a minute and try again.');
       case 'same_password':
         return const AuthFailure('Choose a password you haven\'t used on Joina before.');
+      // Google or Apple is not switched on in Supabase yet, or this build's ids are not on its list.
+      case 'provider_disabled':
+      case 'oauth_provider_not_supported':
+        return const AuthFailure('That way of signing in isn\'t switched on yet. Use your email instead.');
       // An admin has to enter their authenticator code before the password can change. The router
       // asks for it first, so this is only a safety net.
       case 'insufficient_aal':

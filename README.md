@@ -33,5 +33,7 @@ Create these yourself; the keys go straight into GitHub, never into chat or code
 3. In GitHub, Settings > Environments, create `test` and `live`. In each one add:
    - Secrets: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`
    - Variables: `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `CLOUDFLARE_ACCOUNT_ID`
+   - For Google and Apple sign-in, when they are set up (see `docs/auth.md`): variables
+     `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`, `APPLE_SIGN_IN`; secret `GOOGLE_CLIENT_SECRET`
 
 Until these are added, CI still runs the tests and skips the deploy with a notice.

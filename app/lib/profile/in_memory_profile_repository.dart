@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../auth/auth_repository.dart';
+import '../auth/in_memory_auth_repository.dart';
 import 'profile.dart';
 
 /// Runs onboarding with no server, for tests and local builds without keys.
@@ -98,6 +99,7 @@ class InMemoryProfileRepository implements ProfileRepository {
     dateOfBirth: dob ?? p.dateOfBirth,
     gender: gender ?? p.gender,
     photoRejectionReason: p.photoRejectionReason,
+    nameConfirmed: p.nameConfirmed,
   );
 
   @override
@@ -105,7 +107,24 @@ class InMemoryProfileRepository implements ProfileRepository {
     final u = _auth.currentUser;
     if (u == null) return null;
     _emails[u.id] = u.email;
-    return _profiles.putIfAbsent(u.id, () => Profile(status: AccountStatus.emailVerified, fullName: u.fullName));
+    final auth = _auth;
+    // As in the database: only someone who typed their name at sign-up has it confirmed already.
+    final typed = auth is! InMemoryAuthRepository || auth.typedOwnName(u.id);
+    return _profiles.putIfAbsent(
+      u.id,
+      () => Profile(status: AccountStatus.emailVerified, fullName: u.fullName, nameConfirmed: typed),
+    );
+  }
+
+  @override
+  Future<String> confirmName(String fullName) async {
+    final id = _auth.currentUser!.id;
+    final p = _profiles[id]!;
+    if (p.nameConfirmed) return 'already_confirmed';
+    final cleaned = fullName.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (cleaned.split(' ').length < 2) return 'invalid_name';
+    _profiles[id] = Profile(status: p.status, fullName: cleaned, phone: p.phone);
+    return 'ok';
   }
 
   static String? normalise(String phone) {

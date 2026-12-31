@@ -6,6 +6,7 @@ import '../../auth/auth_providers.dart';
 import '../../auth/validators.dart';
 import '../../widgets/ui.dart';
 import 'auth_widgets.dart';
+import 'social_sign_in.dart';
 
 class LogInScreen extends ConsumerStatefulWidget {
   const LogInScreen({super.key});
@@ -63,6 +64,7 @@ class _LogInScreenState extends ConsumerState<LogInScreen> {
           ),
           const SizedBox(height: 20),
         ],
+        const SocialSignIn(),
         Form(
           key: _form,
           child: Column(

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../auth/auth_providers.dart';
 import '../../auth/validators.dart';
 import 'auth_widgets.dart';
+import 'social_sign_in.dart';
 
 /// T014: name, email and password.
 class SignUpScreen extends ConsumerStatefulWidget {
@@ -51,6 +52,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       title: 'Create your account',
       subtitle: 'Use your real name. It is checked against your photo and NIN later.',
       children: [
+        const SocialSignIn(),
         Form(
           key: _form,
           child: Column(

@@ -16,6 +16,7 @@ import '../profile/profile.dart';
 import '../profile/supabase_profile_repository.dart';
 import 'auth_repository.dart';
 import 'in_memory_auth_repository.dart';
+import 'native_identity_providers.dart';
 import 'supabase_auth_repository.dart';
 
 /// Small settings kept on the device. Loaded in main() before the app starts.
@@ -31,7 +32,11 @@ final emailLinkFailedProvider = Provider<bool>((ref) => false);
 /// build can still be clicked through.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   if (Env.hasSupabase) {
-    final repo = SupabaseAuthRepository(Supabase.instance.client, ref.watch(preferencesProvider));
+    final repo = SupabaseAuthRepository(
+      Supabase.instance.client,
+      ref.watch(preferencesProvider),
+      NativeIdentityProviders(),
+    );
     ref.onDispose(repo.dispose);
     return repo;
   }

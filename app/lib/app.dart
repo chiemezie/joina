@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'admin/admin_repository.dart';
 import 'auth/auth_providers.dart';
+import 'profile/profile.dart';
 import 'screens/admin/admin_second_step_screen.dart';
 import 'screens/admin/people_screens.dart';
 import 'screens/admin/review_screens.dart';
@@ -13,6 +14,7 @@ import 'screens/auth/new_password_screen.dart';
 import 'screens/auth/sign_up_screen.dart';
 import 'screens/auth/verify_email_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/onboarding/name_screen.dart';
 import 'screens/onboarding/nin_screen.dart';
 import 'screens/onboarding/onboarding_steps.dart';
 import 'screens/onboarding/phone_screen.dart';
@@ -48,6 +50,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           break;
       }
       if (newPassword) return loc == '/new-password' ? null : '/new-password';
+      // An account made with Google or Apple confirms its name once, before the phone step.
+      if (profile.status == AccountStatus.emailVerified && !profile.nameConfirmed) {
+        return loc == '/onboarding/name' ? null : '/onboarding/name';
+      }
       // Signed in: each account status has exactly one place to be (T021).
       final target = routeForStatus(profile.status);
       return loc == target ? null : target;
@@ -67,6 +73,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/new-password', builder: (context, state) => const NewPasswordScreen()),
       GoRoute(path: '/under-18', builder: (context, state) => const Under18Screen()),
+      GoRoute(path: '/onboarding/name', builder: (context, state) => const NameScreen()),
       GoRoute(path: '/onboarding/phone', builder: (context, state) => const PhoneScreen()),
       GoRoute(path: '/onboarding/profile', builder: (context, state) => const ProfileScreen()),
       GoRoute(path: '/onboarding/pending', builder: (context, state) => const PendingScreen()),

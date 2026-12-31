@@ -17,7 +17,7 @@ class SupabaseProfileRepository implements ProfileRepository {
     if (uid == null) return null;
     final row = await _client
         .from('profiles')
-        .select('status, full_name, phone, date_of_birth, gender, photo_rejection_reason')
+        .select('status, full_name, phone, date_of_birth, gender, photo_rejection_reason, name_confirmed_at')
         .eq('id', uid)
         .maybeSingle();
     if (row == null) return null;
@@ -28,8 +28,13 @@ class SupabaseProfileRepository implements ProfileRepository {
       dateOfBirth: row['date_of_birth'] == null ? null : DateTime.parse(row['date_of_birth'] as String),
       gender: Gender.fromDb(row['gender'] as String?),
       photoRejectionReason: row['photo_rejection_reason'] as String?,
+      nameConfirmed: row['name_confirmed_at'] != null,
     );
   }
+
+  @override
+  Future<String> confirmName(String fullName) async =>
+      (await _client.rpc('confirm_my_name', params: {'p_full_name': fullName})) as String;
 
   @override
   Future<String> startPhoneVerification(String phone) async =>
