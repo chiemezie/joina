@@ -18,13 +18,14 @@ Done:
 - Checked: app tests and database tests pass. On an Android emulator and the iPhone simulator the
   buttons show, open Google's and Apple's own sheets, and closing a sheet returns to Log in.
   Not checked: a real Google or Apple sign-in from start to finish. That needs the set-up below.
-- New Android test build: version 0.1.0, build 3.
+- New Android test build: version 0.1.0, build 3. It is on Chiemezie's phone.
+- Chiemezie did a real password reset on his phone with build 3, with a real email: it worked
+  (T014).
 
 Next:
 - Chiemezie: Google Cloud set-up (consent screen; Web, Android and iOS clients), then three values
   into GitHub. Then a real Google sign-in on the phone.
 - Apple: the Apple Developer account with the app id, then a build on a real iPhone (T098).
-- Still to try from this morning: a real password reset on the phone and the test website (T014).
 
 Waiting on:
 - Chiemezie: the Google Cloud and Apple Developer set-up above.
