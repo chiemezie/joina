@@ -117,7 +117,8 @@ void main() {
     expect(repo.sentCodes, isEmpty);
   });
 
-  testWidgets('T014: password reset with the emailed code', (tester) async {
+  /// Signs up and confirms Ada, logs out, and goes as far as the reset code screen.
+  Future<InMemoryAuthRepository> startReset(WidgetTester tester) async {
     final repo = await _start(tester);
     await _signUp(tester);
     await _type(tester, 'code', '123456');
@@ -128,19 +129,147 @@ void main() {
     await _type(tester, 'email', 'ada@example.com');
     await tester.tap(find.text('Forgot your password?'));
     await tester.pumpAndSettle();
+    expect(find.text('Reset your password'), findsOneWidget);
     await _tap(tester, 'Send code');
     expect(repo.sentCodes.last, 'ada@example.com');
+    expect(find.text('Check your email'), findsOneWidget);
+    return repo;
+  }
+
+  testWidgets('T014: password reset is three steps: email, code, new password', (tester) async {
+    final repo = await startReset(tester);
+
+    // Step 2: only the code is asked for. A wrong one goes nowhere.
+    expect(find.byKey(const Key('password')), findsNothing);
+    await _type(tester, 'code', '000000');
+    await _tap(tester, 'Continue');
+    expect(find.byKey(const Key('form-error')), findsOneWidget);
+    expect(repo.currentUser, isNull);
 
     await _type(tester, 'code', '123456');
+    await _tap(tester, 'Continue');
+
+    // Step 3: nothing else opens until a new password is chosen.
+    expect(find.text('Choose a new password'), findsOneWidget);
+    expect(find.text('For ada@example.com.'), findsOneWidget);
+    expect(find.text('Add your phone number'), findsNothing);
+    expect(repo.mustSetPassword, isTrue);
+
+    // A refused password leaves the person on the page with the reason, so they can try again.
+    await _type(tester, 'password', 'joina2026');
+    await _tap(tester, 'Save password');
+    expect(find.text("Choose a password you haven't used on Joina before."), findsOneWidget);
+    expect(find.text('Choose a new password'), findsOneWidget);
+    expect(repo.mustSetPassword, isTrue);
+
+    await _type(tester, 'password', 'short');
+    await _tap(tester, 'Save password');
+    expect(find.text('Use at least 8 characters'), findsOneWidget);
+
     await _type(tester, 'password', 'newpass2027');
-    await _tap(tester, 'Set new password');
+    await _tap(tester, 'Save password');
+    expect(find.text('Password changed'), findsOneWidget);
+    expect(repo.mustSetPassword, isFalse);
+
+    await _tap(tester, 'Continue');
     expect(find.text('Add your phone number'), findsOneWidget);
 
+    // The new password works; the old one does not.
     await tester.tap(find.byKey(const Key('log-out')));
     await tester.pumpAndSettle();
     await _type(tester, 'email', 'ada@example.com');
+    await _type(tester, 'password', 'joina2026');
+    await _tap(tester, 'Log in');
+    expect(find.text("That email and password don't match."), findsOneWidget);
     await _type(tester, 'password', 'newpass2027');
     await _tap(tester, 'Log in');
     expect(find.text('Add your phone number'), findsOneWidget);
+  });
+
+  testWidgets('T014: cancelling a reset logs out and keeps the old password', (tester) async {
+    final repo = await startReset(tester);
+    await _type(tester, 'code', '123456');
+    await _tap(tester, 'Continue');
+    expect(find.text('Choose a new password'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('cancel-reset')));
+    await tester.pumpAndSettle();
+    expect(find.text('Log in'), findsWidgets);
+    expect(repo.currentUser, isNull);
+
+    await _type(tester, 'email', 'ada@example.com');
+    await _type(tester, 'password', 'joina2026');
+    await _tap(tester, 'Log in');
+    expect(find.text('Add your phone number'), findsOneWidget);
+    expect(repo.mustSetPassword, isFalse);
+  });
+
+  testWidgets('T014: reopening the app in the middle of a reset still asks for the new password', (tester) async {
+    final repo = await startReset(tester);
+    await _type(tester, 'code', '123456');
+    await _tap(tester, 'Continue');
+    expect(find.text('Choose a new password'), findsOneWidget);
+
+    // The app starts again with the same person still signed in.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(repo),
+        profileRepositoryProvider.overrideWithValue(InMemoryProfileRepository(repo)),
+      ],
+      child: const JoinaApp(),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a new password'), findsOneWidget);
+    expect(find.text('Add your phone number'), findsNothing);
+  });
+
+  testWidgets('T014: a different email can be used, and a new email asked for after a minute', (tester) async {
+    final repo = await startReset(tester);
+    expect(tester.widget<TextButton>(find.byKey(const Key('resend'))).onPressed, isNull);
+    await tester.pump(const Duration(seconds: 61));
+    await tester.tap(find.byKey(const Key('resend')));
+    await tester.pumpAndSettle();
+    expect(repo.sentCodes.length, 3, reason: 'sign-up, reset, reset again');
+
+    await tester.tap(find.text('Use a different email'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reset your password'), findsOneWidget);
+    expect(find.byKey(const Key('code')), findsNothing);
+  });
+
+  testWidgets('a used or expired email link is explained on log in', (tester) async {
+    await _start(tester);
+    expect(find.byKey(const Key('email-link-failed')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    final repo = InMemoryAuthRepository();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(repo),
+        profileRepositoryProvider.overrideWithValue(InMemoryProfileRepository(repo)),
+        emailLinkFailedProvider.overrideWithValue(true),
+      ],
+      child: const JoinaApp(),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('email-link-failed')), findsOneWidget);
+  });
+
+  testWidgets('the eye button shows and hides the password', (tester) async {
+    await _start(tester);
+    await _type(tester, 'password', 'joina2026');
+    EditableText box() => tester.widget<EditableText>(
+        find.descendant(of: find.byKey(const Key('password')), matching: find.byType(EditableText)));
+    expect(box().obscureText, isTrue);
+
+    await tester.tap(find.byKey(const Key('show-password')));
+    await tester.pump();
+    expect(box().obscureText, isFalse);
+    expect(find.byTooltip('Hide password'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('show-password')));
+    await tester.pump();
+    expect(box().obscureText, isTrue);
   });
 }

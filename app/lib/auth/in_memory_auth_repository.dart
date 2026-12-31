@@ -11,6 +11,7 @@ class InMemoryAuthRepository implements AuthRepository {
   final _accounts = <String, _Account>{};
   final _controller = StreamController<AuthUser?>.broadcast();
   AuthUser? _current;
+  bool _mustSetPassword = false;
 
   /// Emails "sent", newest last, for tests.
   final sentCodes = <String>[];
@@ -20,6 +21,9 @@ class InMemoryAuthRepository implements AuthRepository {
 
   @override
   Stream<AuthUser?> get changes => _controller.stream;
+
+  @override
+  bool get mustSetPassword => _current != null && _mustSetPassword;
 
   void _set(AuthUser? u) {
     _current = u;
@@ -46,6 +50,7 @@ class InMemoryAuthRepository implements AuthRepository {
       throw const AuthFailure('That code is wrong or has expired. Check the email or ask for a new code.');
     }
     a.confirmed = true;
+    _mustSetPassword = false;
     _set(a.toUser());
   }
 
@@ -59,24 +64,39 @@ class InMemoryAuthRepository implements AuthRepository {
     if (!a.confirmed) {
       throw const AuthFailure('Please confirm your email first. We can send you a new code.', needsEmailCode: true);
     }
+    _mustSetPassword = false;
     _set(a.toUser());
   }
 
   @override
-  Future<void> logOut() async => _set(null);
+  Future<void> logOut() async {
+    _mustSetPassword = false;
+    _set(null);
+  }
 
   @override
   Future<void> sendPasswordResetCode({required String email}) async => sentCodes.add(_key(email));
 
   @override
-  Future<void> resetPassword({required String email, required String code, required String newPassword}) async {
+  Future<void> confirmPasswordResetCode({required String email, required String code}) async {
     final a = _accounts[_key(email)];
     if (a == null || code != this.code) {
       throw const AuthFailure('That code is wrong or has expired. Check the email or ask for a new code.');
     }
-    a
-      ..password = newPassword
-      ..confirmed = true;
+    a.confirmed = true;
+    _mustSetPassword = true;
+    _set(a.toUser());
+  }
+
+  @override
+  Future<void> setNewPassword(String newPassword) async {
+    final a = _accounts[_current?.email];
+    if (a == null) throw const AuthFailure('Something went wrong. Please try again.');
+    if (a.password == newPassword) {
+      throw const AuthFailure('Choose a password you haven\'t used on Joina before.');
+    }
+    a.password = newPassword;
+    _mustSetPassword = false;
     _set(a.toUser());
   }
 }

@@ -30,8 +30,12 @@ abstract class AuthRepository {
   /// The signed-in person, or null.
   AuthUser? get currentUser;
 
-  /// Fires whenever someone signs in or out.
+  /// Fires whenever someone signs in or out, and when [mustSetPassword] changes.
   Stream<AuthUser?> get changes;
+
+  /// True when the person got in with a password reset code or link and has not chosen a new
+  /// password yet. Nothing else opens until they do, or log out. Survives closing the app.
+  bool get mustSetPassword;
 
   /// Creates the account and emails a 6-digit code. Nobody is signed in until the code is entered.
   Future<void> signUp({required String fullName, required String email, required String password});
@@ -47,9 +51,13 @@ abstract class AuthRepository {
 
   Future<void> logOut();
 
-  /// Emails a 6-digit code for resetting the password.
+  /// Password reset, step 1: emails a 6-digit code.
   Future<void> sendPasswordResetCode({required String email});
 
-  /// Checks the reset code, sets the new password and signs the person in.
-  Future<void> resetPassword({required String email, required String code, required String newPassword});
+  /// Password reset, step 2: checks the code. The person is signed in, with [mustSetPassword] true.
+  Future<void> confirmPasswordResetCode({required String email, required String code});
+
+  /// Password reset, step 3: sets the new password for the signed-in person and clears
+  /// [mustSetPassword]. If the password is refused, nothing changes and the person can try again.
+  Future<void> setNewPassword(String newPassword);
 }

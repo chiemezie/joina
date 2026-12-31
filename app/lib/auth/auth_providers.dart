@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
 import '../admin/admin_repository.dart';
@@ -17,10 +18,23 @@ import 'auth_repository.dart';
 import 'in_memory_auth_repository.dart';
 import 'supabase_auth_repository.dart';
 
+/// Small settings kept on the device. Loaded in main() before the app starts.
+final preferencesProvider = Provider<SharedPreferences>(
+  (ref) => throw StateError('preferencesProvider is set in main()'),
+);
+
+/// True when the website was opened from an email link that had expired or was already used.
+/// Set in main(). Log in then says so, instead of leaving the person at a plain log-in page.
+final emailLinkFailedProvider = Provider<bool>((ref) => false);
+
 /// Supabase when the build has keys; otherwise the in-memory version (codes are 123456), so a local
 /// build can still be clicked through.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  if (Env.hasSupabase) return SupabaseAuthRepository(Supabase.instance.client);
+  if (Env.hasSupabase) {
+    final repo = SupabaseAuthRepository(Supabase.instance.client, ref.watch(preferencesProvider));
+    ref.onDispose(repo.dispose);
+    return repo;
+  }
   return InMemoryAuthRepository();
 });
 
@@ -58,11 +72,26 @@ class Session extends ChangeNotifier {
 
   AuthUser? get user => auth.currentUser;
 
+  /// Got in with a reset code or link and has not chosen a new password yet.
+  bool get mustSetPassword => auth.mustSetPassword;
+
+  /// Keeps the person on the new-password page while it shows "Password changed", until they
+  /// tap Continue. Not kept if the app is closed: by then the password is already changed.
+  bool get showingPasswordChanged => _showingPasswordChanged;
+  bool _showingPasswordChanged = false;
+
+  set showingPasswordChanged(bool value) {
+    if (_showingPasswordChanged == value) return;
+    _showingPasswordChanged = value;
+    notifyListeners();
+  }
+
   Future<void> refresh() async {
     if (auth.currentUser == null) {
       profile = null;
       adminAccess = AdminAccess.notAdmin;
       loadFailed = false;
+      _showingPasswordChanged = false;
       notifyListeners();
       return;
     }

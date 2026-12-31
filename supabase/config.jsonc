@@ -297,7 +297,7 @@
       //   }
       // },
 
-      // Uncomment to customize notification email template
+      // The "your password was changed" email. Also waits for Joina's own email sender (T010).
       // "notification": {
       //   "password_changed": {
       //     "enabled": true,

@@ -225,4 +225,34 @@ void main() {
   test('profile model status list matches the database', () {
     expect(AccountStatus.fromDb('photo_rejected'), AccountStatus.photoRejected);
   });
+
+  testWidgets('T014 + T026: an admin resetting a password enters the authenticator code before the new password',
+      (tester) async {
+    await _start(tester);
+    await _adminIn(tester);
+    await _logOut(tester);
+
+    await tester.enterText(find.byKey(const Key('email')), 'admin@joina.test');
+    await tester.tap(find.text('Forgot your password?'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Send code');
+    await tester.enterText(find.byKey(const Key('code')), '123456');
+    await _tap(tester, 'Continue');
+
+    // The authenticator comes first: Supabase refuses an admin's new password without it.
+    expect(find.text('Enter your admin code'), findsOneWidget);
+    expect(find.text('Choose a new password'), findsNothing);
+    await tester.enterText(find.byKey(const Key('admin-code')), '123456');
+    await _tap(tester, 'Continue');
+
+    expect(find.text('Choose a new password'), findsOneWidget);
+    expect(find.byKey(const Key('tab-review')), findsNothing, reason: 'no admin pages until the password is set');
+    await tester.enterText(find.byKey(const Key('password')), 'newadmin2027');
+    await _tap(tester, 'Save password');
+    expect(find.text('Password changed'), findsOneWidget);
+
+    // The authenticator step is not asked for a second time.
+    await _tap(tester, 'Continue');
+    expect(find.byKey(const Key('tab-review')), findsOneWidget);
+  });
 }

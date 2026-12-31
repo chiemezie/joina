@@ -2,6 +2,36 @@
 
 Newest entry first. Claude Code adds an entry at the end of each working session (see CLAUDE.md).
 
+## 31 Dec 2026 - Password reset fixed
+
+Done:
+- Password reset now works, as three screens: email, the code from the email, then a new password
+  (T014). Before, the reset never asked for a new password, so the password stayed the same.
+- After the code, nothing else opens until a new password is saved; "Cancel and log out" is the
+  only other way out, and closing the app in the middle doesn't skip it. A refused password keeps
+  the person on the page with the reason. An admin enters the authenticator code before the new
+  password (T026).
+- Until Joina has its own email sender (T010) the reset email carries a link, not a code. The link
+  now opens "Choose a new password" on the test website from any device, and a used or expired
+  link says so on the log-in page.
+- Every password box has a show/hide eye.
+- New Android test build: version 0.1.0, build 2. App checks and tests pass, and it starts on an
+  emulator. Not checked yet: a real reset with a real email (needs Chiemezie's inbox), and the new
+  build on Chiemezie's phone (it was unplugged).
+
+Next:
+- Chiemezie tries a real reset on the phone and on the test website (T014).
+- Google sign-in on Android, then Apple and Google sign-in on iPhone.
+- iPhone build on the Mac (T098).
+- Still to do from 30 Dec: NIN in profile submission and the admin "Run NIN check" button
+  (T031, T087); admin-only website (T100).
+
+Waiting on:
+- T010 (Joina's own email sender, which needs the domain from T009). Until then sign-up and reset
+  emails only reach members of the Supabase organisation, a few an hour, so Chigo can't receive
+  them yet; and there is no "your password was changed" email.
+- Chigo: unchanged from 30 Dec (T091, T092, T030).
+
 ## 31 Dec 2026 - Android test app built on Chiemezie's Mac
 Done:
 - Android release APK of the test app built on the Mac (version 0.1.0, build 1), pointing at the

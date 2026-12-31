@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../auth/auth_providers.dart';
 import '../../auth/validators.dart';
+import '../../widgets/ui.dart';
 import 'auth_widgets.dart';
 
 class LogInScreen extends ConsumerStatefulWidget {
@@ -53,6 +54,15 @@ class _LogInScreenState extends ConsumerState<LogInScreen> {
     return AuthPage(
       title: 'Log in',
       children: [
+        if (ref.watch(emailLinkFailedProvider)) ...[
+          const Notice(
+            'That email link has expired or was already used. To reset your password, tap '
+            '"Forgot your password?" below and ask for a new one.',
+            key: Key('email-link-failed'),
+            kind: NoticeKind.warning,
+          ),
+          const SizedBox(height: 20),
+        ],
         Form(
           key: _form,
           child: Column(
@@ -67,14 +77,12 @@ class _LogInScreenState extends ConsumerState<LogInScreen> {
                 validator: Validators.email,
               ),
               const SizedBox(height: 12),
-              TextFormField(
+              PasswordField(
                 key: const Key('password'),
                 controller: _password,
-                decoration: const InputDecoration(labelText: 'Password'),
-                obscureText: true,
-                autofillHints: const [AutofillHints.password],
+                label: 'Password',
                 validator: (v) => (v ?? '').isEmpty ? 'Enter your password' : null,
-                onFieldSubmitted: (_) => _submit(),
+                onSubmitted: _submit,
               ),
               const SizedBox(height: 20),
               FormError(_error),

@@ -74,17 +74,14 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 validator: Validators.email,
               ),
               const SizedBox(height: 12),
-              TextFormField(
+              PasswordField(
                 key: const Key('password'),
                 controller: _password,
-                decoration: const InputDecoration(
-                  labelText: 'Password',
-                  helperText: 'At least 8 characters, with letters and numbers',
-                ),
-                obscureText: true,
-                autofillHints: const [AutofillHints.newPassword],
+                label: 'Password',
+                helperText: 'At least 8 characters, with letters and numbers',
+                isNew: true,
                 validator: Validators.password,
-                onFieldSubmitted: (_) => _submit(),
+                onSubmitted: _submit,
               ),
               const SizedBox(height: 20),
               FormError(_error),

@@ -9,6 +9,7 @@ import 'screens/admin/people_screens.dart';
 import 'screens/admin/review_screens.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/log_in_screen.dart';
+import 'screens/auth/new_password_screen.dart';
 import 'screens/auth/sign_up_screen.dart';
 import 'screens/auth/verify_email_screen.dart';
 import 'screens/home_screen.dart';
@@ -32,15 +33,21 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (session.user == null) return _publicPaths.contains(loc) ? null : '/login';
       final profile = session.profile;
       if (profile == null) return loc == '/loading' ? null : '/loading';
-      // Admins (T026): the authenticator step first, then only the admin pages.
+      // Password reset (T014): after the reset code or link, only the new-password page opens,
+      // and it stays open for "Password changed" until the person taps Continue.
+      final newPassword = session.mustSetPassword || session.showingPasswordChanged;
+      // Admins (T026): the authenticator step first, then only the admin pages. It also comes
+      // before a new password, which Supabase refuses for an admin without it.
       switch (session.adminAccess) {
         case AdminAccess.needsSecondStep:
           return loc == '/admin/second-step' ? null : '/admin/second-step';
         case AdminAccess.ok:
+          if (newPassword) break;
           return loc.startsWith('/admin') && loc != '/admin/second-step' ? null : '/admin';
         case AdminAccess.notAdmin:
           break;
       }
+      if (newPassword) return loc == '/new-password' ? null : '/new-password';
       // Signed in: each account status has exactly one place to be (T021).
       final target = routeForStatus(profile.status);
       return loc == target ? null : target;
@@ -58,6 +65,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/forgot-password',
         builder: (context, state) => ForgotPasswordScreen(email: state.uri.queryParameters['email'] ?? ''),
       ),
+      GoRoute(path: '/new-password', builder: (context, state) => const NewPasswordScreen()),
       GoRoute(path: '/under-18', builder: (context, state) => const Under18Screen()),
       GoRoute(path: '/onboarding/phone', builder: (context, state) => const PhoneScreen()),
       GoRoute(path: '/onboarding/profile', builder: (context, state) => const ProfileScreen()),

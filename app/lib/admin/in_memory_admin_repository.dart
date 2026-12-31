@@ -15,7 +15,12 @@ class InMemoryAdminRepository implements AdminRepository {
     this.code = '123456',
     this.samplePhoto,
   }) {
-    _sub = _auth.changes.listen((_) => _secondStepDone = false);
+    // A different person signing in (or anyone signing out) starts the second step again.
+    _sub = _auth.changes.listen((u) {
+      if (u?.id == _secondStepFor) return;
+      _secondStepFor = u?.id;
+      _secondStepDone = false;
+    });
   }
 
   final AuthRepository _auth;
@@ -47,6 +52,7 @@ class InMemoryAdminRepository implements AdminRepository {
 
   bool _emailIsAdmin(String email) => adminEmails.contains(email.toLowerCase());
   bool _secondStepDone = false;
+  String? _secondStepFor;
 
   bool get _isAdmin {
     final u = _auth.currentUser;
