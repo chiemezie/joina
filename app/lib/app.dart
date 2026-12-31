@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,9 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'admin/admin_repository.dart';
 import 'auth/auth_providers.dart';
 import 'profile/profile.dart';
+import 'screens/admin/admin_routes.dart';
 import 'screens/admin/admin_second_step_screen.dart';
-import 'screens/admin/people_screens.dart';
-import 'screens/admin/review_screens.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/log_in_screen.dart';
 import 'screens/auth/new_password_screen.dart';
@@ -25,8 +25,16 @@ import 'theme/app_theme.dart';
 /// Pages for people who are not signed in.
 const _publicPaths = {'/login', '/signup', '/verify-email', '/forgot-password', '/under-18'};
 
+/// The admin pages, on the website only (T100). Reviewing photos and people's details is staff
+/// work done on a computer, and the phone apps that go to the stores carry only what riders use:
+/// the admin screens are not built into them at all. On a phone an admin's account behaves like
+/// any rider's.
+final adminRoutesProvider = Provider<List<RouteBase>>((ref) => kIsWeb ? adminRoutes() : const []);
+
 final routerProvider = Provider<GoRouter>((ref) {
   final session = ref.watch(sessionProvider);
+  final adminRoutes = ref.watch(adminRoutesProvider);
+  final adminPages = adminRoutes.isNotEmpty;
   final router = GoRouter(
     initialLocation: '/',
     refreshListenable: session,
@@ -38,13 +46,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Password reset (T014): after the reset code or link, only the new-password page opens,
       // and it stays open for "Password changed" until the person taps Continue.
       final newPassword = session.mustSetPassword || session.showingPasswordChanged;
-      // Admins (T026): the authenticator step first, then only the admin pages. It also comes
-      // before a new password, which Supabase refuses for an admin without it.
+      // Admins on the website (T026): the authenticator step first, then only the admin pages.
+      // The step also comes before a new password, which Supabase refuses for an admin without
+      // it. On a phone there are no admin pages (T100), so the step is asked for only then, and
+      // otherwise an admin's account goes where any rider's does.
       switch (session.adminAccess) {
         case AdminAccess.needsSecondStep:
+          if (!adminPages && !newPassword) break;
           return loc == '/admin/second-step' ? null : '/admin/second-step';
         case AdminAccess.ok:
-          if (newPassword) break;
+          if (newPassword || !adminPages) break;
           return loc.startsWith('/admin') && loc != '/admin/second-step' ? null : '/admin';
         case AdminAccess.notAdmin:
           break;
@@ -80,14 +91,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/onboarding/nin', builder: (context, state) => const NinScreen()),
       GoRoute(path: '/onboarding/identity', builder: (context, state) => const IdentityScreen()),
       GoRoute(path: '/suspended', builder: (context, state) => const SuspendedScreen()),
-      GoRoute(path: '/admin', builder: (context, state) => const ReviewQueueScreen()),
-      GoRoute(path: '/admin/people', builder: (context, state) => const PeopleScreen()),
-      GoRoute(path: '/admin/log', builder: (context, state) => const AuditLogScreen()),
+      // The authenticator step, also used on a phone when an admin resets their password.
       GoRoute(path: '/admin/second-step', builder: (context, state) => const AdminSecondStepScreen()),
-      GoRoute(
-        path: '/admin/review/:id',
-        builder: (context, state) => ReviewDetailScreen(userId: state.pathParameters['id']!),
-      ),
+      ...adminRoutes,
     ],
   );
   ref.onDispose(router.dispose);

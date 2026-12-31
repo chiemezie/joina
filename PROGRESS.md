@@ -2,6 +2,26 @@
 
 Newest entry first. Claude Code adds an entry at the end of each working session (see CLAUDE.md).
 
+## 31 Dec 2026 - Admin pages are on the website only
+
+Done:
+- The phone apps no longer have the admin pages (T100, the phone half). The admin screens are not
+  built into the phone apps at all, and on a phone an admin's account behaves like any rider's:
+  no authenticator step, and the rider screens. The website is unchanged for admins. Tests added.
+- New Android test build: version 0.1.0, build 5, on Chiemezie's phone. The website and the
+  iPhone simulator build still build. App tests pass.
+
+Next:
+- The other half of T100: the website still lets riders sign up and use it. It should serve
+  admins only and point everyone else to the phone apps.
+- Decide: should the database stop an admin approving their own rider profile?
+- NIN in profile submission and the admin "Run NIN check" button (T031, T087).
+- iPhone set-up and testing are being left until later, to be done all at once (Chiemezie's
+  decision). The iPhone app keeps being built on the simulator in the meantime.
+
+Waiting on:
+- Unchanged from the entry below.
+
 ## 31 Dec 2026 - Google sign-in works on Android; Apple built, waiting on set-up
 
 Done:

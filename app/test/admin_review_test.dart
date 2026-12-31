@@ -8,6 +8,7 @@ import 'package:joina/auth/auth_providers.dart';
 import 'package:joina/auth/in_memory_auth_repository.dart';
 import 'package:joina/profile/in_memory_profile_repository.dart';
 import 'package:joina/profile/profile.dart';
+import 'package:joina/screens/admin/admin_routes.dart';
 import 'package:joina/screens/onboarding/profile_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,7 +40,8 @@ Future<void> _logOut(WidgetTester tester) async {
 }
 
 /// Ada signs up and sends her profile for review, then logs out.
-Future<InMemoryProfileRepository> _start(WidgetTester tester) async {
+/// [website] false runs the app as a phone app, which has no admin pages (T100).
+Future<InMemoryProfileRepository> _start(WidgetTester tester, {bool website = true}) async {
   tester.view.physicalSize = const Size(1000, 2200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -47,6 +49,7 @@ Future<InMemoryProfileRepository> _start(WidgetTester tester) async {
   final profiles = InMemoryProfileRepository(auth, today: DateTime(2026, 12, 20));
   await tester.pumpWidget(ProviderScope(
     overrides: [
+      if (website) adminRoutesProvider.overrideWithValue(adminRoutes()),
       authRepositoryProvider.overrideWithValue(auth),
       profileRepositoryProvider.overrideWithValue(profiles),
       photoPickerProvider
@@ -254,5 +257,58 @@ void main() {
     // The authenticator step is not asked for a second time.
     await _tap(tester, 'Continue');
     expect(find.byKey(const Key('tab-review')), findsOneWidget);
+  });
+
+  group('T100: the phone apps have no admin pages', () {
+    testWidgets('an admin on the phone is a rider: no authenticator step and no admin pages', (tester) async {
+      await _start(tester, website: false);
+      await _signUp(tester, 'Joina Admin', 'admin@joina.test');
+      expect(find.text('Protect your admin account'), findsNothing);
+      expect(find.byKey(const Key('tab-review')), findsNothing);
+      expect(find.byKey(const Key('phone')), findsOneWidget, reason: 'the rider\'s phone step');
+
+      // Asking for an admin page by its address goes back to the rider's page.
+      final router = ProviderScope.containerOf(tester.element(find.byType(JoinaApp))).read(routerProvider);
+      for (final path in ['/admin', '/admin/people', '/admin/log', '/admin/review/someone']) {
+        router.go(path);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('tab-review')), findsNothing, reason: path);
+        expect(find.byKey(const Key('phone')), findsOneWidget, reason: path);
+      }
+    });
+
+    testWidgets('an admin resetting a password on the phone still enters the authenticator code first',
+        (tester) async {
+      await _start(tester, website: false);
+      await _signUp(tester, 'Joina Admin', 'admin@joina.test');
+      await _logOut(tester);
+
+      await tester.enterText(find.byKey(const Key('email')), 'admin@joina.test');
+      await tester.tap(find.text('Forgot your password?'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Send code');
+      await tester.enterText(find.byKey(const Key('code')), '123456');
+      await _tap(tester, 'Continue');
+
+      // Supabase refuses an admin's new password without the authenticator, on any device.
+      expect(find.text('Protect your admin account'), findsOneWidget);
+      expect(find.text('Choose a new password'), findsNothing);
+      await tester.enterText(find.byKey(const Key('admin-code')), '123456');
+      await _tap(tester, 'Turn on and continue');
+
+      expect(find.text('Choose a new password'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('password')), 'newadmin2027');
+      await _tap(tester, 'Save password');
+      expect(find.text('Password changed'), findsOneWidget);
+      await _tap(tester, 'Continue');
+      expect(find.byKey(const Key('tab-review')), findsNothing);
+      expect(find.byKey(const Key('phone')), findsOneWidget);
+    });
+
+    testWidgets('the website still takes an admin to the admin pages', (tester) async {
+      await _start(tester);
+      await _adminIn(tester);
+      expect(find.byKey(const Key('tab-review')), findsOneWidget);
+    });
   });
 }

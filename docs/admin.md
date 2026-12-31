@@ -1,15 +1,25 @@
 # Admin area (T026 to T029, T038, T039)
 
 The admin area is where the reviewers look at new profiles and approve or reject the photo.
-It opens at the same address as the app: an admin logs in with their normal email and password,
-and the app takes them to the admin pages instead of the rider screens.
+It is on the website only (T100): an admin logs in there with their normal email and password,
+and the website takes them to the admin pages instead of the rider screens.
+
+The phone apps have no admin pages. The admin screens are not built into them, and on a phone an
+admin's account behaves like any rider's: no authenticator step, and the rider screens. Why:
+reviewing is staff work done on a computer, the website can change without a new app build, and
+what goes to the app stores should carry only what riders use. The one admin thing left on a
+phone is the authenticator step during a password reset, because Supabase refuses an admin's new
+password without it. In code: `adminRoutesProvider` in `app/lib/app.dart`.
 
 ## Who can be an admin (T026)
 
 At most two accounts: the product owner and one backup reviewer. The database refuses a third.
 
-An admin account only sees the admin pages, so each reviewer should use a separate account from
-the one they ride with.
+On the website an admin account only sees the admin pages. On a phone the same account is a
+normal rider account.
+
+Not decided yet: nothing stops an admin approving their own rider profile from the website. If
+that matters, the database can refuse it and leave it to the other reviewer.
 
 ### Making someone an admin
 
