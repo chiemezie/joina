@@ -2,35 +2,37 @@
 
 Newest entry first. Claude Code adds an entry at the end of each working session (see CLAUDE.md).
 
-## 31 Dec 2026 - Google and Apple sign-in built, waiting on set-up
+## 31 Dec 2026 - Google sign-in works on Android; Apple built, waiting on set-up
 
 Done:
 - "Continue with Google" (Android and iPhone) and "Continue with Apple" (iPhone only) on Log in
   and Create account (T014). The phone shows Google's or Apple's own account sheet: no password
   and no email code. The website keeps email, password and the authenticator.
+- Google is set up for the test app: a Google Cloud project for Joina (consent screen, Web client,
+  Android client), the values in GitHub, and the deploy switched Google on in the test Supabase
+  project. Chiemezie signed in with Google on his Android phone with build 4: it worked.
 - The first time in with Google or Apple, the person confirms their name once, before the phone
   step, because the name is checked against the NIN later. New database rule, with tests.
-- The buttons stay hidden until the Google and Apple ids exist, so today's test build looks the
-  same as before. Once the ids are in GitHub, the next deploy switches Google and Apple on in
-  Supabase by itself. The steps are in docs/auth.md.
+- A button only shows when the build has that sign-in's ids, so the iPhone buttons stay hidden
+  until the iPhone set-up is done. The steps are in docs/auth.md.
 - The iPhone app now builds and runs on the iPhone simulator on the Mac (T098: simulator only,
-  not a real iPhone yet).
-- Checked: app tests and database tests pass. On an Android emulator and the iPhone simulator the
-  buttons show, open Google's and Apple's own sheets, and closing a sheet returns to Log in.
-  Not checked: a real Google or Apple sign-in from start to finish. That needs the set-up below.
-- New Android test build: version 0.1.0, build 3. It is on Chiemezie's phone.
-- Chiemezie did a real password reset on his phone with build 3, with a real email: it worked
-  (T014).
+  not a real iPhone yet). There the buttons show and open Apple's and Google's own sheets.
+  Not checked: a real Apple or Google sign-in on an iPhone.
+- Chiemezie did a real password reset on his phone, with a real email: it worked (T014).
+- New Android test build: version 0.1.0, build 4, on Chiemezie's phone. App tests and database
+  tests pass.
 
 Next:
-- Chiemezie: Google Cloud set-up (consent screen; Web, Android and iOS clients), then three values
-  into GitHub. Then a real Google sign-in on the phone.
-- Apple: the Apple Developer account with the app id, then a build on a real iPhone (T098).
+- Chigo's Gmail goes on the Google test users list, then the build 4 APK can go to Chigo: Google
+  sign-in needs no email from Joina.
+- Apple and Google on iPhone: the Apple Developer account with the app id, an iOS client in
+  Google Cloud, then a build on a real iPhone (T098).
+- Before launch: publish the Google consent screen (it is in "Testing", so only listed Google
+  accounts can sign in), and an Android client for the Play Store signing key.
 
 Waiting on:
-- Chiemezie: the Google Cloud and Apple Developer set-up above.
-- T010 (Joina's own email sender): unchanged. Google sign-in will give Chigo a way in that needs
-  no email from Joina.
+- Chiemezie: the Apple Developer and iPhone set-up above.
+- T010 (Joina's own email sender): unchanged.
 - Chigo: unchanged from 30 Dec (T091, T092, T030).
 
 ## 31 Dec 2026 - Password reset fixed
